@@ -807,10 +807,11 @@ class CaptureProcessor(
      * 다시 읽어 은행 출금인지 봅니다.
      */
     fun isBankWithdrawal(t: Txn): Boolean {
-        if (!t.private || t.memberId != identity.value.myMemberId || t.cancelOf != null || !t.source.captured) return false
+        if (!t.private || t.memberId != identity.value.myMemberId || t.cancelOf != null) return false
         if (t.kind == Kind.INCOME) return false
+        // 판정 표시가 붙은 것은 알림으로 기록되지 않았어도(알림 없이 나간 돈의 답, D-31·D-42) 판정을 바꿀 수 있어야 합니다(#108 리뷰).
         if (com.jeiel85.doran.logic.Moves.withdrawalMarked(t)) return true
-        if (t.move != null || t.kind != Kind.EXPENSE) return false
+        if (!t.source.captured || t.move != null || t.kind != Kind.EXPENSE) return false
         return db.capturesOf(t.id).any { row ->
             Parser.parse(listOfNotNull(row.title, row.text).joinToString("\n"), Fmt.dateTime(row.at), row.label)
                 ?.let { it.type == Parsed.Type.WITHDRAWAL && !it.isCard && it.cardPaymentTo == null } == true
