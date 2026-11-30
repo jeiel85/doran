@@ -170,6 +170,29 @@ class GapsTest {
         assertTrue(Gaps.find(toss, steps).isEmpty())
     }
 
+    @Test fun aSpentGapPaidWithFamilyMoneyLeavesTheAllowance() {
+        // 2026-11-30: 아내가 남편 KB로 보낸 19만 원(가족 돈, D-28 C)이 사흘 뒤 알림 없이 나감. '쓴 돈'으로 답해도 용돈에서 빠지면 안 됨.
+        val kb = "KB국민은행"
+        val fund = kbDeposit("f", 190_000, at(0)).copy(move = "fund:wife-out")
+        val g = Gaps.Gap(kb, 190_000, at(3 * 24 * 60), at(3 * 24 * 60 + 5), "c9")
+        val s = state(fund)
+        assertEquals(fund, Gaps.fund(s, g, "h"))
+        val t = Gaps.answer(s, g, spent = true, me = "h", installId = "me", deposit = null, now = at(5000))
+        assertEquals(Kind.TRANSFER, t.kind)
+        assertEquals("f", Moves.fromOf(t))
+        assertTrue(t.private && t.memberId == "h")
+        val p = com.jeiel85.doran.logic.Period(java.time.YearMonth.of(2026, 11), java.time.LocalDate.of(2026, 11, 21), java.time.LocalDate.of(2026, 12, 19))
+        assertEquals(0L, Stats.allowanceSpent(state(fund, t), "h", p))
+        // 그래도 흐름에서는 나간 돈이라 빈틈은 메워짐
+        assertEquals(-190_000L, Gaps.delta(t))
+        // 가족 돈 하나는 출금 하나와만: 이미 쓴 가족 돈이면 예전처럼 쓴 돈
+        assertNull(Gaps.fund(state(fund, t), g.copy(toKey = "c10"), "h"))
+        // 다른 통장·다른 금액의 빈틈은 가족 돈과 상관없음
+        assertNull(Gaps.fund(s, g.copy(bank = toss), "h"))
+        assertNull(Gaps.fund(s, g.copy(amount = 180_000), "h"))
+        assertEquals(Kind.EXPENSE, Gaps.answer(s, g.copy(amount = 180_000), spent = true, me = "h", installId = "me", deposit = null, now = at(5000)).kind)
+    }
+
     @Test fun counterpartSkipsTheSameBankAndOtherAmounts() {
         val g = Gaps.Gap(toss, 70_000, at(0), at(300), "c2")
         assertNull(Gaps.counterpart(state(kbDeposit("d", 40_000, at(100))), g, "h"))

@@ -120,19 +120,36 @@ object Gaps {
             .minByOrNull { abs(it.at - g.toAt) }
     }
 
+    /** 빈틈의 답으로 남길 거래의 시각: 짝 입금이 그 사이에 있으면 그 시각, 아니면 빈틈을 알려 준 알림 바로 앞(그 구간 안이라 다시 계산해도 빈틈이 메워짐). */
+    private fun answerAt(g: Gap, deposit: Txn?): Long {
+        val inside = (g.fromAt + 1)..(g.toAt - 1)
+        return deposit?.at?.takeIf { it in inside } ?: (g.toAt - 1).coerceAtLeast(g.fromAt + 1)
+    }
+
+    private fun base(g: Gap, me: String, installId: String, at: Long, now: Long) = Txn(
+        id = newId(), kind = Kind.EXPENSE, amount = g.amount, at = at, memberId = me, source = Source.MANUAL, issuer = g.bank,
+        cardLabel = g.bank, private = true, createdBy = installId, createdAt = now,
+        memo = "잔액으로 찾은 알림 없는 출금",
+    )
+
+    /**
+     * 빈틈이 가족이 채워 준 돈(D-28 C)에서 나간 것일 수 있는지: 같은 통장·같은 금액의 가족 돈 입금이 [Moves.FUND_DAYS]일 안에 있으면 그것.
+     * 알림과 함께 나간 출금은 이 경우 '가족 돈에서 나감'으로 자동 판정되는데, 알림 없이 나간 돈은 그 판정을 거치지 않아 '쓴 돈'으로 답하면
+     * 용돈에서 빠졌습니다(2026-11-30: 아내가 보낸 19만 원이 남편 KB에서 알림 없이 나가 용돈을 깎자, 공동 지출로 돌려 가계부에 두 번 들어감).
+     */
+    fun fund(s: LedgerState, g: Gap, me: String): Txn? =
+        Moves.fundFor(s, base(g, me, "", answerAt(g, counterpart(s, g, me)), 0))
+
     /**
      * 빈틈의 답으로 남길 거래(나만 보는 용돈): [spent]면 용돈에서 쓴 돈(지출), 아니면 옮긴 돈(계좌 없는 이체, D-26 `Moves.USER`).
-     * 날짜는 짝 입금이 그 사이에 있으면 그 시각, 아니면 빈틈을 알려 준 알림 바로 앞(그 구간 안이라 다시 계산해도 빈틈이 메워짐).
+     * 쓴 돈인데 가족 돈([fund])과 맞으면 알림이 온 출금과 같이 '가족 돈에서 나감'(이체, `from:`)으로 남겨 용돈에서 빼고, 내역 화면에서
+     * "용돈으로 쓴 돈이에요"로 되돌릴 수 있습니다.
      */
     fun answer(s: LedgerState, g: Gap, spent: Boolean, me: String, installId: String, deposit: Txn?, now: Long): Txn {
-        val inside = (g.fromAt + 1)..(g.toAt - 1)
-        val at = deposit?.at?.takeIf { it in inside } ?: (g.toAt - 1).coerceAtLeast(g.fromAt + 1)
-        val base = Txn(
-            id = newId(), kind = Kind.EXPENSE, amount = g.amount, at = at, memberId = me, source = Source.MANUAL, issuer = g.bank,
-            cardLabel = g.bank, private = true, createdBy = installId, createdAt = now,
-            memo = "잔액으로 찾은 알림 없는 출금",
-        )
-        return if (spent) base.copy(merchant = "알림 없이 나간 돈", categoryId = com.jeiel85.doran.capture.Categorizer.categorize(s, "", Kind.EXPENSE))
-        else base.copy(kind = Kind.TRANSFER, move = Moves.USER, merchant = deposit?.issuer?.let { "${g.bank} → $it" } ?: "알림 없이 옮긴 돈")
+        val base = base(g, me, installId, answerAt(g, deposit), now)
+        return if (spent) {
+            val t = base.copy(merchant = "알림 없이 나간 돈", categoryId = com.jeiel85.doran.capture.Categorizer.categorize(s, "", Kind.EXPENSE))
+            Moves.fundFor(s, t)?.let { Moves.paidFrom(t, it) } ?: t
+        } else base.copy(kind = Kind.TRANSFER, move = Moves.USER, merchant = deposit?.issuer?.let { "${g.bank} → $it" } ?: "알림 없이 옮긴 돈")
     }
 }
