@@ -269,6 +269,9 @@ object Moves {
         }.sortedWith(compareBy<Txn>({ abs(it.amount - w.amount) }, { -it.at }, { it.id }))
     }
 
+    /** 출금 [w]를 가족 돈 입금 [d]에서 나간 것으로 본 것(앱이 이음, 다시 판정할 수 있음). */
+    fun paidFrom(w: Txn, d: Txn): Txn = moved(w, FROM + d.id)
+
     /** 사용자가 출금 [w]를 가족 돈 [d]로 냈다고 이은 것. */
     fun pick(w: Txn, d: Txn): Txn = moved(w, PICK + d.id)
 

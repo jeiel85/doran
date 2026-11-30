@@ -468,8 +468,13 @@ fun MisreadDepositsCard(nav: Nav) {
 fun GapsCard(nav: Nav) {
     val tick = rememberResumeTick()
     var done by remember { mutableIntStateOf(0) }
-    val items by produceState(emptyList<Pair<com.jeiel85.doran.logic.Gaps.Gap, Txn?>>(), tick, done) {
-        value = withContext(Dispatchers.IO) { Hub.capture.missingOutflows() }
+    // 빈틈마다 같은 금액이 들어온 내 다른 통장 입금(옮긴 돈 후보)과, 같은 통장에 받은 가족 돈(D-28 C, 쓴 돈이면 그 돈에서 나감).
+    val items by produceState(emptyList<Triple<com.jeiel85.doran.logic.Gaps.Gap, Txn?, Txn?>>(), tick, done) {
+        value = withContext(Dispatchers.IO) {
+            val s = Hub.ledger.value
+            val me = Hub.identity.value.myMemberId
+            Hub.capture.missingOutflows().map { (g, d) -> Triple(g, d, me?.let { com.jeiel85.doran.logic.Gaps.fund(s, g, it) }) }
+        }
     }
     val scope = rememberCoroutineScope()
     if (items.isEmpty()) return
@@ -479,7 +484,7 @@ fun GapsCard(nav: Nav) {
         Text("알림 없이 나간 돈이 있어요", style = MaterialTheme.typography.titleSmall, color = P.c.ink)
         Text("통장이 알려 준 잔액이 기록보다 더 줄었어요. 옮긴 돈인지 쓴 돈인지 알려 주세요",
             style = MaterialTheme.typography.bodySmall, color = P.c.inkSoft)
-        items.take(3).forEach { (g, deposit) ->
+        items.take(3).forEach { (g, deposit, fund) ->
             Spacer(Modifier.height(12.dp))
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(P.c.surface).padding(12.dp)) {
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -489,6 +494,10 @@ fun GapsCard(nav: Nav) {
                 Text("${whenText(g.fromAt)} ~ ${whenText(g.toAt)} 사이", style = MaterialTheme.typography.bodySmall, color = P.c.inkSoft)
                 deposit?.let { d ->
                     Text("같은 금액이 ${d.issuer ?: "다른 통장"}에 들어왔어요(${whenText(d.at)})", style = MaterialTheme.typography.bodySmall, color = P.c.pine)
+                }
+                fund?.let { f ->
+                    Text("${whenText(f.at)}에 받은 가족 돈과 같은 금액이에요. 쓴 돈이면 가족 돈에서 나간 것으로 기록해 용돈에서 빼요",
+                        style = MaterialTheme.typography.bodySmall, color = P.c.pine)
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, androidx.compose.ui.Alignment.End)) {
