@@ -18,6 +18,8 @@ import org.json.JSONObject
  */
 object Pairing {
     const val LINK = "https://jeiel85.github.io/doran/join/#"
+    /** PC 웹(둥지 PC, D-43)을 이 초대로 바로 여는 주소. 뒤는 [LINK]와 같아 폰에 붙여 넣어도 읽힙니다. */
+    const val PC_LINK = "https://jeiel85.github.io/doran/app/#"
     private const val LEGACY = "doran:1:"
     private const val APP_LINK = "doran://join/"
 
@@ -33,6 +35,9 @@ object Pairing {
         LINK + "${if (role == "sender") "s" else "m"}.${Crypto.b64(secret)}" +
             inviter.trim().take(12).takeIf { it.isNotEmpty() }?.let { ".${Crypto.b64(it.toByteArray())}" }.orEmpty()
 
+    /** 같은 초대를 PC 웹 주소로(카톡 PC 등에서 누르면 둥지 PC가 이 초대로 열림). */
+    fun pcLink(code: String): String = if (code.startsWith(LINK)) PC_LINK + code.removePrefix(LINK) else code
+
     fun parse(text: String?): Parsed? {
         val t = text?.trim() ?: return null
         fun secretOf(raw: String) = runCatching { Crypto.unb64(raw) }.getOrNull()?.takeIf { it.size == 32 }
@@ -42,6 +47,7 @@ object Pairing {
         }
         val frag = when {
             t.startsWith(LINK) -> t.removePrefix(LINK)
+            t.startsWith(PC_LINK) -> t.removePrefix(PC_LINK)
             t.startsWith(APP_LINK) -> t.removePrefix(APP_LINK).removePrefix("#")
             // 연결 페이지의 설치 안내 주소(/doran/join/?install=1#…)를 그대로 붙여 넣은 경우도 받습니다.
             t.contains("/doran/join") && t.contains('#') -> t.substringAfter('#')

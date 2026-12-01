@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Photo
 import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.GroupAdd
 import androidx.compose.material.icons.rounded.QrCodeScanner
@@ -125,6 +126,9 @@ fun FamilyScreen(nav: Nav) {
                     }
                     ListRow("함께 쓸 사람 초대", "배우자 폰에서 QR을 찍으면 같은 장부를 써요", Icons.Rounded.GroupAdd, P.c.pine,
                         onClick = { nav.go(Route.Invite("member")) })
+                    // PC 웹(D-43): 주소를 알 길이 없어 앱이 연결 링크를 보내 줍니다. 카톡 '나와의 채팅' → PC 카톡에서 열기.
+                    ListRow("PC에서 보기", "링크를 카톡으로 보내 PC에서 열면 이 가계부를 크게 보고 정리해요", Icons.Rounded.Computer, P.c.pine,
+                        onClick = { nav.go(Route.Invite(PC)) })
                 }
             }
             item { Spacer(Modifier.height(20.dp)); SectionTitle("보내 주는 가족") }
@@ -264,6 +268,9 @@ fun friendly(e: Throwable): String = when {
     else -> e.message ?: "잠시 뒤 다시 시도해 주세요"
 }
 
+/** [InviteScreen]의 PC 웹 연결(D-43): 가족 기기 초대(member)와 같고, 링크만 PC 웹 주소로 보냅니다. */
+const val PC = "pc"
+
 /**
  * 초대 QR을 화면 가득 띄웁니다. member는 바로, sender는 먼저 그 가족을 뭐라고 부를지 고릅니다.
  * 상대 폰은 "QR 찍어서 연결" 한 번이면 끝납니다.
@@ -290,6 +297,7 @@ fun InviteScreen(role: String, nav: Nav, presetName: String? = null) {
         previous = null
         invite = runCatching {
             if (role == "sender") Pairing.inviteSender(senderName, 1800) else Pairing.inviteMember(1800)
+        }.map { if (role == PC) it.copy(code = Pairing.pcLink(it.code)) else it
         }.onFailure { error = friendly(it) }.getOrNull()
     }
     LaunchedEffect(invite) {
@@ -315,6 +323,18 @@ fun InviteScreen(role: String, nav: Nav, presetName: String? = null) {
     }
     BackHandler { leave() }
 
+    if (role == PC) {
+        SubScreen("PC에서 보기", { leave() }) { item { PcLinkPanel(invite, error, left, joined, nav,
+            onShare = { inv ->
+                shared = true
+                context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, "둥지 PC 연결 링크예요. PC에서 눌러 열어 주세요(30분 동안, 한 번만).\n${inv.code}"),
+                    "PC로 보내기"))
+            },
+            onCopy = { inv -> shared = true; clipboard.setText(AnnotatedString(inv.code)) },
+            onRetry = { previous = invite; invite = null; shared = false; attempt++ }) } }
+        return
+    }
     SubScreen(if (role == "sender") "보내 줄 가족 초대" else "함께 쓸 사람 초대", { leave() }) {
         if (askName) {
             item {
@@ -387,6 +407,40 @@ fun InviteScreen(role: String, nav: Nav, presetName: String? = null) {
                     }
                 }
             }
+        }
+    }
+}
+
+/** PC 연결 링크: QR 대신 링크를 보내기·복사. PC에서 링크를 열면 둥지 PC가 이 초대로 연결 화면을 채웁니다. */
+@Composable
+private fun PcLinkPanel(inv: Pairing.Invite?, error: String?, left: Long, joined: Boolean, nav: Nav,
+                        onShare: (Pairing.Invite) -> Unit, onCopy: (Pairing.Invite) -> Unit, onRetry: () -> Unit) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(if (joined) Icons.Rounded.CheckCircle else Icons.Rounded.Computer, null, tint = P.c.pine, modifier = Modifier.size(64.dp))
+        Spacer(Modifier.height(12.dp))
+        Text(if (joined) "PC가 연결됐어요" else "PC에서 이 가계부 보기", style = MaterialTheme.typography.titleLarge, color = P.c.ink, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(6.dp))
+        Text(if (joined) "PC에서 잠금 비밀번호를 정하고 '누구의 PC인가요?'에서 나를 고르면 끝나요"
+            else "링크를 카카오톡 '나와의 채팅'으로 보내고, PC 카카오톡에서 눌러 열어 주세요. 브라우저에 둥지 PC가 열리고 연결이 이어져요.",
+            style = MaterialTheme.typography.bodyMedium, color = P.c.inkSoft, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(20.dp))
+        when {
+            joined -> SmallButton("확인") { nav.back() }
+            inv != null && left > 0 -> {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PrimaryButton("PC로 보내기") { onShare(inv) }
+                }
+                Spacer(Modifier.height(10.dp))
+                SmallButton("링크 복사") { onCopy(inv) }
+                Spacer(Modifier.height(12.dp))
+                Text("${left / 60}분 ${"%02d".format(left % 60)}초 동안 한 번 쓸 수 있어요", style = MaterialTheme.typography.bodySmall, color = P.c.inkSoft)
+                Spacer(Modifier.height(8.dp))
+                Text("가계부는 PC 브라우저 안에서만 풀려요. 회사·PC방처럼 여럿이 쓰는 PC에서는 열지 마세요.",
+                    style = MaterialTheme.typography.bodySmall, color = P.c.inkFaint, textAlign = TextAlign.Center)
+            }
+            error != null -> { Text(error, color = P.c.danger, textAlign = TextAlign.Center); Spacer(Modifier.height(8.dp)); SmallButton("다시 만들기") { onRetry() } }
+            inv != null -> { Text("시간이 지났어요", color = P.c.inkSoft); Spacer(Modifier.height(8.dp)); SmallButton("새 링크 만들기") { onRetry() } }
+            else -> Text("링크 만드는 중…", color = P.c.inkSoft)
         }
     }
 }

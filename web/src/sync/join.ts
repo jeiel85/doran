@@ -29,7 +29,8 @@ export function parseInvite(text: string): Parsed | null {
   let frag: string;
   if (t.startsWith(LINK)) frag = t.slice(LINK.length);
   else if (t.startsWith(APP_LINK)) frag = t.slice(APP_LINK.length).replace(/^#/, "");
-  else if (t.includes("/doran/join") && t.includes("#")) frag = t.slice(t.indexOf("#") + 1);
+  // 연결 페이지의 설치 안내 주소, 앱의 'PC에서 보기'가 보낸 둥지 PC 주소(/doran/app/#m.…)도 받습니다.
+  else if ((t.includes("/doran/join") || t.includes("/doran/app")) && t.includes("#")) frag = t.slice(t.indexOf("#") + 1);
   else return null;
   frag = /^[A-Za-z0-9_.-]*/.exec(frag)![0];
   const parts = frag.split(".");
@@ -39,6 +40,17 @@ export function parseInvite(text: string): Parsed | null {
   let inviter: string | null = null;
   if (parts[2]) { try { inviter = fromUtf8(unb64(parts[2])).slice(0, 12); } catch { inviter = null; } }
   return { secret, role: parts[0] === "s" ? "sender" : "member", inviter };
+}
+
+/**
+ * 앱의 'PC에서 보기'로 받은 주소(…/doran/app/#m.<비밀값>…)로 열렸으면 그 주소를 돌려주고 주소창에서는 지웁니다
+ * (비밀값이 방문 기록·화면에 남지 않게). 연결 화면이 이것으로 초대 링크 칸을 채웁니다.
+ */
+export function takeInviteFromUrl(loc: Pick<Location, "hash" | "href" | "pathname"> = location, replace = (u: string) => history.replaceState(null, "", u)): string | null {
+  if (!/^#[ms]\.[A-Za-z0-9_-]{43}/.test(loc.hash)) return null;
+  const href = loc.href;
+  replace(loc.pathname);
+  return href;
 }
 
 export class JoinError extends Error {}
