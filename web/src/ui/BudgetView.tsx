@@ -1,13 +1,13 @@
 /** 예산 보기(정하는 것은 폰의 예산 화면에서). 이월(D-39)은 가족 공통 한 달로 셉니다. */
 import { daysBetween, todayDay } from "../core/date";
 import { won } from "../core/fmt";
-import { type BudgetLine, type Entry, budgets, carryIn } from "../ledger/stats";
+import { type BudgetLine, type Entry, PC_SELF, budgets, carryIn } from "../ledger/stats";
 import type { Ctx } from "./Main";
 import { CatIcon } from "./parts";
 
 export function BudgetView({ ctx, list }: { ctx: Ctx; list: Entry[] }) {
   const s = ctx.engine.state;
-  const carry = carryIn(s, ctx.p, ctx.me);
+  const carry = carryIn(s, ctx.p, PC_SELF);
   const { total, lines } = budgets(s, list, carry);
   const today = todayDay();
   const inside = today >= ctx.p.start && today < ctx.p.end;

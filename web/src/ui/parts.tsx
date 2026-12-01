@@ -84,7 +84,7 @@ export function Receipt({ engine, id }: { engine: Engine; id: string }) {
   if (state === "missing" || !url) return <div class="receipt ph">사진을 받지 못했어요(아직 폰에서 올리지 않았을 수 있어요)</div>;
   return (
     <>
-      <button class="receipt" onClick={() => setBig(true)} aria-label="영수증 크게 보기"><img src={url} alt="영수증" /></button>
+      <button type="button" class="receipt" onClick={() => setBig(true)} aria-label="영수증 크게 보기"><img src={url} alt="영수증" /></button>
       {big && <div class="scrim photo" onClick={() => setBig(false)}><img src={url} alt="영수증" /></div>}
     </>
   );

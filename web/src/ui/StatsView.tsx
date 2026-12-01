@@ -3,7 +3,7 @@ import { useMemo, useState } from "preact/hooks";
 import { todayDay } from "../core/date";
 import { cell, num, won } from "../core/fmt";
 import type { Kind } from "../ledger/model";
-import { type Entry, FAMILY, byCategory, byMember, topMerchants, trend } from "../ledger/stats";
+import { type Entry, FAMILY, PC_SELF, byCategory, byMember, topMerchants, trend } from "../ledger/stats";
 import type { Ctx } from "./Main";
 import { CatIcon } from "./parts";
 
@@ -15,7 +15,7 @@ export function StatsView({ ctx, list, start }: { ctx: Ctx; list: Entry[]; start
   const people = useMemo(() => byMember(list, "e", s), [list, s]);
   const peopleTotal = people.reduce((n, [, v]) => n + v, 0);
   const shops = useMemo(() => topMerchants(list, 8), [list]);
-  const months = useMemo(() => trend(s, ctx.me, 6, todayDay(), start), [s, ctx.me, start]);
+  const months = useMemo(() => trend(s, PC_SELF, 6, todayDay(), start), [s, start]);
   const max = Math.max(1, ...months.map((m) => Math.max(m.expense, m.income)));
 
   return (

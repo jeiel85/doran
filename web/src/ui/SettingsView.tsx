@@ -3,7 +3,7 @@ import { useState } from "preact/hooks";
 import { addMonths } from "../core/date";
 import { relative } from "../core/fmt";
 import type { Secrets } from "../crypto/vault";
-import { period } from "../ledger/stats";
+import { PC_SELF, period } from "../ledger/stats";
 import { ledgerSheets, xlsxFiles, zip } from "../ledger/xlsx";
 import type { Ctx } from "./Main";
 
@@ -20,7 +20,7 @@ export function SettingsView({ ctx, secrets, mine, setMine, onDisconnect }: {
   const exportXlsx = () => {
     const start = mine >= 1 && mine <= 28 ? mine : fam;
     const periods = Array.from({ length: months }, (_, i) => period(addMonths(ctx.ym, i - months + 1), start));
-    const bytes = zip(xlsxFiles(ledgerSheets(s, periods, ctx.me)));
+    const bytes = zip(xlsxFiles(ledgerSheets(s, periods, PC_SELF)));
     const url = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
     const a = document.createElement("a");
     const first = periods[0].label;

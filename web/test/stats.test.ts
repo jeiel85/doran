@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { dayOf } from "../src/core/date";
 import { LedgerState, type Row } from "../src/ledger/state";
-import { budgets, byCategory, byDay, byMember, carryIn, entries, expense, income, period } from "../src/ledger/stats";
+import { PC_SELF, budgets, byCategory, byDay, byMember, carryIn, entries, expense, income, period } from "../src/ledger/stats";
 
 interface Case {
   name: string; ym: [number, number]; startDay: number; expense: number; income: number; entryCount: number;
@@ -38,6 +38,14 @@ describe("합계가 폰과 같다", () => {
       expect(b.lines.map((l) => [l.categoryId, l.budget, l.spent])).toEqual(c.budgetLines);
     });
   }
+
+  test("PC는 개인 키가 없어 내 용돈도 월 합계 줄로 센다(PC_SELF)", () => {
+    const p = period({ y: 2026, m: 12 }, 1);
+    const e = entries(s, p, PC_SELF);
+    // m.w(아내)의 용돈 합계 80,000원(월 용돈 없음 → 합계에 듦)이 PC에서는 빠지지 않습니다.
+    expect(e.find((x) => x.txn.id === "a.m.w.202612")?.counted).toBe(true);
+    expect(expense(e)).toBe(243000 + 80000);
+  });
 
   test("시험 장부의 시각은 한국 정오라 날짜가 흔들리지 않는다", () => {
     expect(dayOf(Date.UTC(2026, 11, 2, 3))).toBe("2026-12-02");

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import { type YM, addMonths, todayDay } from "../core/date";
 import { relative, won } from "../core/fmt";
 import type { Secrets } from "../crypto/vault";
-import { type Period, current, entries, expense, income, period, viewStart } from "../ledger/stats";
+import { type Period, PC_SELF, current, entries, expense, income, period, viewStart } from "../ledger/stats";
 import type { Engine } from "../sync/engine";
 import type { OpStore } from "../sync/store";
 import { BudgetView } from "./BudgetView";
@@ -57,7 +57,7 @@ export function Main({ engine, secrets, store, onLock, onDisconnect, onForget }:
     return () => { window.clearInterval(t); document.removeEventListener("visibilitychange", tick); window.removeEventListener("online", tick); };
   }, [engine]);
 
-  const e = useMemo(() => entries(s, p, secrets.memberId), [s, p.key, p.start, secrets.memberId]);
+  const e = useMemo(() => entries(s, p, PC_SELF), [s, p.key, p.start]);
   const out = expense(e);
   const inn = income(e);
   const ctx: Ctx = { engine, me: secrets.memberId, p, ym, openTxn: (id, preset) => setDialog({ id, at: preset?.at }) };

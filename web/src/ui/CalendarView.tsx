@@ -2,7 +2,7 @@
 import { useMemo, useState } from "preact/hooks";
 import { addDays, atDay, millis, parseDay, todayDay, weekday, ymKey } from "../core/date";
 import { cell } from "../core/fmt";
-import { byDay, calendarRange, entries } from "../ledger/stats";
+import { PC_SELF, byDay, calendarRange, entries } from "../ledger/stats";
 import { LedgerView } from "./LedgerView";
 import type { Ctx } from "./Main";
 
@@ -14,7 +14,7 @@ export function CalendarView({ ctx }: { ctx: Ctx }) {
   // 앞뒤 달 날짜도 흐리게 보여 주므로 달력 범위 전체를 읽고, 용돈 월 합계 줄은 그 달 1일에 둡니다(Stats.entries summaryAt).
   const all = useMemo(() => entries(s,
     { label: ctx.ym, start: from, end: to, startMs: millis(from), endMs: millis(to), key: ymKey(ctx.ym) },
-    ctx.me, true, millis(atDay(ctx.ym, 1))), [s, from, to, ctx.me]);
+    PC_SELF, true, millis(atDay(ctx.ym, 1))), [s, from, to]);
   const days = useMemo(() => byDay(all), [all]);
   const [picked, setPicked] = useState<string | null>(null);
   const today = todayDay();

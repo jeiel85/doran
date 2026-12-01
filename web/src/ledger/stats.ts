@@ -79,7 +79,13 @@ export function origin(s: LedgerState, t: Txn): string | null {
 }
 
 // --- 합계 ----------------------------------------------------------------------------------------
-export const hasFixedAllowance = (s: LedgerState, memberId: string | null) => (s.member(memberId)?.allowance ?? 0) > 0;
+/**
+ * PC 화면이 [entries]·[trend]·[carryIn]에 넘기는 '내 구성원'. 폰은 개인 키로 내 용돈 내역을 하나하나 보므로 내 용돈 월 합계 줄을
+ * 빼지만, PC에는 개인 키가 없어(D-43) 내 용돈 내역이 안 보입니다. 그래서 PC는 아무도 빼지 않고 내 용돈도 월 합계 줄로 셉니다.
+ */
+export const PC_SELF: string | null = null;
+
+export const hasFixedAllowance =(s: LedgerState, memberId: string | null) => (s.member(memberId)?.allowance ?? 0) > 0;
 
 /** 가계부 합계에 더하는지(Stats.counts). */
 export const counts = (s: LedgerState, t: Txn) =>
