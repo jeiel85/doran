@@ -97,6 +97,8 @@ data class Member(
     val share: String = SHARE_ALL,
     val shareIssuers: List<String> = emptyList(),
     val shareBy: String? = null,
+    /** PC 웹으로 연결한 기기(DECISIONS.md D-43). [deviceIds]에도 들어 있고, 가족 화면이 'PC'로 보여 줍니다. */
+    val webDeviceIds: List<String> = emptyList(),
 ) {
     val isSender get() = role == "sender"
     val sharesPicked get() = share == SHARE_PICKED
@@ -105,6 +107,7 @@ data class Member(
     fun json(): JSONObject = JSONObject().put("name", name).put("role", role).put("color", color)
         .put("deviceIds", deviceIds.json()).put("allowance", allowance).put("order", order).put("removed", removed)
         .put("share", share).put("shareIssuers", shareIssuers.json()).putN("shareBy", shareBy)
+        .put("webDeviceIds", webDeviceIds.json())
     companion object {
         const val SHARE_ALL = "all"
         const val SHARE_PICKED = "picked"
@@ -113,7 +116,7 @@ data class Member(
             deviceIds = o.strs("deviceIds"), allowance = o.long("allowance") ?: 0, order = o.int("order") ?: 0,
             removed = o.optBoolean("removed"),
             share = o.str("share")?.takeIf { it == SHARE_PICKED } ?: SHARE_ALL, shareIssuers = o.strs("shareIssuers"),
-            shareBy = o.str("shareBy"),
+            shareBy = o.str("shareBy"), webDeviceIds = o.strs("webDeviceIds"),
         )
     }
 }

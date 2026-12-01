@@ -92,7 +92,8 @@ sequenceDiagram
 ```
 android/   Android 앱 (Kotlin · Jetpack Compose) — flavor github / play
 relay/     중계 Worker (Cloudflare Workers · D1) + 테스트
-docs/      소개·연결·개인정보 페이지 (GitHub Pages)
+web/       PC 웹 '둥지 PC' (Vite · TypeScript · Preact) → 빌드 결과는 docs/app/
+docs/      소개·연결·개인정보 페이지, PC 웹 빌드본 (GitHub Pages)
 design/    프로토콜, 결정 근거 문서, Codex 그림 원본, 리소스·스토어 그림 생성 스크립트
 scripts/   릴리스·Play 번들·중계 배포, 가짜 가족 폰(fake-peer)
 ```
@@ -126,6 +127,28 @@ cd relay && npm install && npm test
   - **공유 범위를 바꾼 뒤에는 동기화가 끝난 것을 먼저 확인하고 알림을 보내세요**(홈을 당기거나 가족 화면의 마지막 동기화 시각). 바뀐 범위가 오기 전에 온 알림은 옛 범위로 기록됩니다(#74)
 - 실시간 알림(FCM)은 `android/app/google-services.json`과 중계의 `FCM_SERVICE_ACCOUNT` 비밀값이 있어야 켜집니다([design/FIREBASE_SETUP.md](design/FIREBASE_SETUP.md)). 없으면 15분마다·앱을 열 때·홈을 당길 때 동기화합니다.
 - 그림 리소스: `python design/make_art.py` (원본·프롬프트: [design/art/SOURCES.md](design/art/SOURCES.md)), 스토어 그림: `python design/make_play.py` → `design/play/`
+
+## PC 웹 (둥지 PC)
+
+https://jeiel85.github.io/doran/app/ — 폰의 가족 → 함께 쓸 사람 초대 → 링크 복사로 PC 브라우저를 가족 기기 하나로 연결해, 동기화된 가계부를 보고 정리합니다(DECISIONS.md D-43). 서버가 아니라 브라우저가 가구 키로 풉니다.
+
+구조(책임별로 나눈 순수 모듈 + 화면):
+
+| 폴더 | 책임 |
+|---|---|
+| `web/src/crypto` | 폰 `Crypto.kt`와 같은 봉투·파생값(WebCrypto), 웹 잠금 비밀번호로 비밀값 감싸기 |
+| `web/src/relay` | 중계 HTTP 호출(폰 `Relay.kt`와 같은 경로) |
+| `web/src/sync` | 봉투 저장(IndexedDB), 풀고 합치기(HLC 최신값), 고쳐서 올리기, 초대 링크로 합류 |
+| `web/src/ledger` | 모델·합계 계산(폰 `Stats.kt`에서 옮김)·편집 규칙·엑셀 — 화면과 무관한 순수 함수 |
+| `web/src/ui` | 화면(연결·잠금·내역·달력·통계·예산·설정) |
+
+```bash
+cd web && npm install && npm test          # 웹 시험(실제 중계 코드에 붙인 동기화 시험 포함)
+cd web && npm run build                     # docs/app/ 다시 만들기 — 웹을 고치면 빌드본도 함께 커밋
+```
+
+- 합계를 바꾸면 `web/test/fixtures/stats-parity.json`을 같이 읽는 폰 시험 `WebParityTest`와 웹 시험을 둘 다 통과시킵니다.
+- 로컬에서 보기: 로컬 중계를 띄우고(`relay`에서 `wrangler dev --local --port 8787`) `DORAN_RELAY=http://127.0.0.1:8787 npx vite --host 127.0.0.1` → http://127.0.0.1:5173/doran/app/. 초대 링크는 `scripts/fake-peer.mjs host`로 만들 수 있어요. 빌드(`npm run build`)는 `DORAN_RELAY` 없이 해야 운영 중계를 가리킵니다.
 
 ## 배포
 

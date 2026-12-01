@@ -431,3 +431,30 @@ test("cleanup은 만료 초대만 지움", async () => {
   const left = env.DB.raw.prepare("SELECT id FROM invites").all().map((r) => r.id);
   assert.deepEqual(left, ["R".repeat(43)]);
 });
+
+// PC 웹(D-43): 허용한 출처에만 CORS 헤더를 주고, 사전 요청은 인증 없이 답합니다.
+test("CORS: PC 웹 출처만 허용", async () => {
+  const pre = await handle(new Request("https://relay.test/v1/spaces/x/ops", {
+    method: "OPTIONS", headers: { origin: "https://jeiel85.github.io", "access-control-request-method": "POST" },
+  }), env, deps);
+  assert.equal(pre.status, 204);
+  assert.equal(pre.headers.get("access-control-allow-origin"), "https://jeiel85.github.io");
+  assert.match(pre.headers.get("access-control-allow-headers"), /authorization/);
+
+  const bad = await handle(new Request("https://relay.test/v1/health", { method: "OPTIONS", headers: { origin: "https://evil.example" } }), env, deps);
+  assert.equal(bad.status, 403);
+
+  const ok = await handle(new Request("https://relay.test/v1/health", { headers: { origin: "https://jeiel85.github.io" } }), env, deps);
+  assert.equal(ok.status, 200);
+  assert.equal(ok.headers.get("access-control-allow-origin"), "https://jeiel85.github.io");
+  assert.equal(ok.headers.get("vary"), "Origin");
+
+  const err = await handle(new Request("https://relay.test/v1/spaces", { method: "POST", headers: { origin: "http://localhost:5173" } }), env, deps);
+  assert.equal(err.status, 401);
+  assert.equal(err.headers.get("access-control-allow-origin"), "http://localhost:5173");
+
+  const other = await handle(new Request("https://relay.test/v1/health", { headers: { origin: "https://evil.example" } }), env, deps);
+  assert.equal(other.headers.get("access-control-allow-origin"), null);
+  const app = await handle(new Request("https://relay.test/v1/health"), env, deps);
+  assert.equal(app.headers.get("access-control-allow-origin"), null);
+});

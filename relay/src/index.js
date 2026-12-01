@@ -387,13 +387,42 @@ async function route(req, env, deps) {
   throw new HttpError(404, "not_found");
 }
 
+/**
+ * PC 웹(DECISIONS.md D-43)이 브라우저에서 부를 수 있는 출처. 인증은 그대로 기기 토큰이라 CORS는 다른 사이트의
+ * 스크립트가 응답을 읽지 못하게 할 뿐입니다. 개발용 Vite 주소(5173)도 받습니다.
+ */
+const WEB_ORIGINS = new Set(["https://jeiel85.github.io", "http://localhost:5173", "http://127.0.0.1:5173"]);
+
+function withCors(req, res) {
+  const origin = req.headers.get("origin");
+  if (!origin || !WEB_ORIGINS.has(origin)) return res;
+  const out = new Response(res.body, res);
+  out.headers.set("access-control-allow-origin", origin);
+  out.headers.append("vary", "Origin");
+  return out;
+}
+
 export async function handle(req, env, deps = { fetch, now: Date.now }) {
+  if (req.method === "OPTIONS") {
+    const origin = req.headers.get("origin");
+    if (!origin || !WEB_ORIGINS.has(origin)) return new Response(null, { status: 403 });
+    return new Response(null, {
+      status: 204,
+      headers: {
+        "access-control-allow-origin": origin,
+        "access-control-allow-methods": "GET, POST, PUT, DELETE",
+        "access-control-allow-headers": "authorization, content-type",
+        "access-control-max-age": "86400",
+        vary: "Origin",
+      },
+    });
+  }
   try {
-    return await route(req, env, deps);
+    return withCors(req, await route(req, env, deps));
   } catch (e) {
-    if (e instanceof HttpError) return json(e.status, { error: e.code });
+    if (e instanceof HttpError) return withCors(req, json(e.status, { error: e.code }));
     console.error("unhandled", e?.stack ?? e);
-    return json(500, { error: "internal" });
+    return withCors(req, json(500, { error: "internal" }));
   }
 }
 
@@ -402,7 +431,9 @@ export async function handle(req, env, deps = { fetch, now: Date.now }) {
  * "처음 한 시간 안에 끝남"과 같음) 마지막 접속이 [ABANDONED_MS]보다 오래됨. Play 사전 출시 검사 로봇이 업로드마다 몇 대씩 만들어
  * 혼자 든 가구를 남깁니다. 둥지를 깔아 둔 폰은 15분마다 동기화해 이 조건에 걸리지 않습니다.
  */
-export const ABANDONED_MS = 30 * 86_400_000;
+// 내보내지 않습니다: Workers 런타임은 진입 모듈의 이름 붙은 내보내기를 진입점으로 보고, 함수·핸들러가 아닌 값이면
+// 시작을 거부합니다(wrangler 4.164 로컬에서 확인, 2026-12-01).
+const ABANDONED_MS = 30 * 86_400_000;
 const ONE_HOUR = 3_600_000;
 
 /** 하루 한 번: 만료 초대·오래된 속도 제한 행, 버려진 혼자 든 가구와 가구 없는 기기 정리. */
