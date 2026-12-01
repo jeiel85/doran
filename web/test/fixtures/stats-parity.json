@@ -1,0 +1,558 @@
+{
+ "about": "웹(web/src/ledger/stats.ts)과 폰(logic/Stats.kt)이 같은 장부에서 같은 합계를 내는지(DECISIONS.md D-43). 두 시험이 이 파일을 함께 읽습니다.",
+ "me": "m.w",
+ "entities": [
+  {
+   "type": "household",
+   "id": "home",
+   "json": {
+    "name": "시험집",
+    "monthStartDay": 1,
+    "budget": 1000000,
+    "carryOver": true
+   }
+  },
+  {
+   "type": "member",
+   "id": "m.h",
+   "json": {
+    "name": "남편",
+    "role": "member",
+    "color": 0,
+    "allowance": 350000,
+    "order": 0
+   }
+  },
+  {
+   "type": "member",
+   "id": "m.w",
+   "json": {
+    "name": "아내",
+    "role": "member",
+    "color": 1,
+    "allowance": 0,
+    "order": 1
+   }
+  },
+  {
+   "type": "member",
+   "id": "m.k",
+   "json": {
+    "name": "큰딸",
+    "role": "member",
+    "color": 2,
+    "allowance": 0,
+    "order": 2
+   }
+  },
+  {
+   "type": "member",
+   "id": "m.p",
+   "json": {
+    "name": "부모님",
+    "role": "sender",
+    "color": 3,
+    "order": 3
+   }
+  },
+  {
+   "type": "account",
+   "id": "a.hd",
+   "json": {
+    "name": "현대카드",
+    "type": "card",
+    "ownerId": "m.h",
+    "family": true
+   }
+  },
+  {
+   "type": "account",
+   "id": "a.kb",
+   "json": {
+    "name": "국민통장",
+    "type": "bank",
+    "ownerId": "m.h"
+   }
+  },
+  {
+   "type": "account",
+   "id": "a.sh",
+   "json": {
+    "name": "신한통장",
+    "type": "bank",
+    "ownerId": "m.w"
+   }
+  },
+  {
+   "type": "category",
+   "id": "c.food.out",
+   "json": {
+    "name": "외식",
+    "kind": "e",
+    "icon": "food",
+    "parentId": "c.food"
+   }
+  },
+  {
+   "type": "budget",
+   "id": "b.c.food",
+   "json": {
+    "categoryId": "c.food",
+    "amount": 300000
+   }
+  },
+  {
+   "type": "txn",
+   "id": "t1",
+   "json": {
+    "source": "push",
+    "kind": "e",
+    "amount": 50000,
+    "at": 1796180400000,
+    "categoryId": "c.food",
+    "memberId": "m.w",
+    "accountId": "a.sh",
+    "merchant": "마트"
+   }
+  },
+  {
+   "type": "txn",
+   "id": "t2",
+   "json": {
+    "source": "push",
+    "kind": "e",
+    "amount": 30000,
+    "at": 1796266800000,
+    "categoryId": "c.food.out",
+    "memberId": "m.h",
+    "accountId": "a.hd",
+    "merchant": "식당"
+   }
+  },
+  {
+   "type": "txn",
+   "id": "t3",
+   "json": {
+    "source": "push",
+    "kind": "e",
+    "amount": 100000,
+    "at": 1796353200000,
+    "categoryId": "c.shopping",
+    "memberId": "m.w",
+    "accountId": "a.sh",
+    "merchant": "쇼핑몰"
+   }
+  },
+  {
+   "type": "txn",
+   "id": "t3c",
+   "json": {
+    "source": "push",
+    "kind": "e",
+    "amount": 40000,
+    "at": 1796439600000,
+    "cancelOf": "t3",
+    "memberId": "m.w",
+    "accountId": "a.sh"
+   }
+  },
+  {
+   "type": "txn",
+   "id": "t4",
+   "json": {
+    "source": "push",
+    "kind": "e",
+    "amount": 20000,
+    "at": 1796526000000,
+    "categoryId": "c.cafe",
+    "memberId": "m.w",
+    "merchant": "카페"
+   }
+  },
+  {
+   "type": "txn",
+   "id": "t4c",
+   "json": {
+    "source": "push",
+    "kind": "e",
+    "amount": 20000,
+    "at": 1796526000000,
+    "cancelOf": "t4",
+    "memberId": "m.w"
+   }
+  },
+  {
+   "type": "txn",
+   "id": "t5",
+   "json": {
+    "source": "push",
+    "kind": "e",
+    "amount": 500000,
+    "at": 1796612400000,
+    "memberId": "m.w",
+    "accountId": "a.sh",
+    "move": "link:t6"
+   }
+  },
+  {
+   "type": "txn",
+   "id": "t6",
+   "json": {
+    "source": "push",
+    "kind": "i",
+    "amount": 500000,
+    "at": 1796612400000,
+    "memberId": "m.w",
+    "accountId": "a.kb",
+    "move": "link:t5"
+   }
+  },
+  {
+   "type": "txn",
+   "id": "t7",
+   "json": {
+    "source": "push",
+    "kind": "i",
+    "amount": 3000000,
+    "at": 1796871600000,
+    "categoryId": "c.salary",
+    "memberId": "m.h",
+    "accountId": "a.kb",
+    "merchant": "급여"
+   }
+  },
+  {
+   "type": "txn",
+   "id": "t8",
+   "json": {
+    "source": "push",
+    "kind": "i",
+    "amount": 200000,
+    "at": 1796958000000,
+    "memberId": "m.w",
+    "accountId": "a.sh",
+    "move": "self"
+   }
+  },
+  {
+   "type": "txn",
+   "id": "t9",
+   "json": {
+    "source": "push",
+    "kind": "e",
+    "amount": 15000,
+    "at": 1797044400000,
+    "categoryId": "c.etc",
+    "memberId": "m.h",
+    "accountId": "a.hd",
+    "personal": true
+   }
+  },
+  {
+   "type": "txn",
+   "id": "t10",
+   "json": {
+    "source": "family",
+    "kind": "e",
+    "amount": 70000,
+    "at": 1797130800000,
+    "categoryId": "c.food",
+    "memberId": "m.p",
+    "merchant": "시장"
+   }
+  },
+  {
+   "type": "txn",
+   "id": "t11",
+   "json": {
+    "source": "manual",
+    "kind": "t",
+    "amount": 100000,
+    "at": 1797217200000,
+    "accountId": "a.sh",
+    "toAccountId": "a.kb",
+    "memberId": "m.w"
+   }
+  },
+  {
+   "type": "txn",
+   "id": "t12",
+   "json": {
+    "source": "push",
+    "kind": "e",
+    "amount": 9999,
+    "at": 1796007600000,
+    "categoryId": "c.food",
+    "memberId": "m.w",
+    "merchant": "편의점"
+   }
+  },
+  {
+   "type": "txn",
+   "id": "t13",
+   "json": {
+    "source": "push",
+    "kind": "e",
+    "amount": 40000,
+    "at": 1794711600000,
+    "categoryId": "c.medical",
+    "memberId": "m.w",
+    "merchant": "병원"
+   }
+  },
+  {
+   "type": "allowance",
+   "id": "a.m.h.202612",
+   "json": {
+    "memberId": "m.h",
+    "month": "202612",
+    "spent": 120000,
+    "count": 5
+   }
+  },
+  {
+   "type": "allowance",
+   "id": "a.m.w.202612",
+   "json": {
+    "memberId": "m.w",
+    "month": "202612",
+    "spent": 80000,
+    "count": 3
+   }
+  },
+  {
+   "type": "allowance",
+   "id": "a.m.k.202612",
+   "json": {
+    "memberId": "m.k",
+    "month": "202612",
+    "spent": 33000,
+    "count": 2
+   }
+  }
+ ],
+ "cases": [
+  {
+   "name": "12월, 1일 시작",
+   "ym": [
+    2026,
+    12
+   ],
+   "startDay": 1,
+   "expense": 243000,
+   "income": 3000000,
+   "entryCount": 13,
+   "net": {
+    "t3": 60000,
+    "t4": 0
+   },
+   "canceled": [
+    "t4"
+   ],
+   "notCounted": [
+    "t5",
+    "t6",
+    "t8",
+    "t9",
+    "a.m.h.202612"
+   ],
+   "byCategoryTop": [
+    [
+     "c.food",
+     150000
+    ],
+    [
+     "c.shopping",
+     60000
+    ],
+    [
+     "c.allowance",
+     33000
+    ]
+   ],
+   "byCategory": [
+    [
+     "c.food",
+     120000
+    ],
+    [
+     "c.shopping",
+     60000
+    ],
+    [
+     "c.allowance",
+     33000
+    ],
+    [
+     "c.food.out",
+     30000
+    ]
+   ],
+   "byMember": [
+    [
+     "m.w",
+     110000
+    ],
+    [
+     "m.p",
+     70000
+    ],
+    [
+     "m.k",
+     33000
+    ],
+    [
+     "family",
+     30000
+    ]
+   ],
+   "byDay": {
+    "2026-12-02": [
+     50000,
+     0
+    ],
+    "2026-12-03": [
+     30000,
+     0
+    ],
+    "2026-12-04": [
+     60000,
+     0
+    ],
+    "2026-12-06": [
+     0,
+     0
+    ],
+    "2026-12-10": [
+     0,
+     3000000
+    ],
+    "2026-12-13": [
+     70000,
+     0
+    ],
+    "2026-12-14": [
+     0,
+     0
+    ]
+   },
+   "carryIn": 950001,
+   "budgetTotal": [
+    1950001,
+    243000
+   ],
+   "budgetLines": [
+    [
+     "c.food",
+     300000,
+     150000
+    ]
+   ]
+  },
+  {
+   "name": "11월, 21일 시작(11/21~12/20)",
+   "ym": [
+    2026,
+    11
+   ],
+   "startDay": 21,
+   "expense": 219999,
+   "income": 3000000,
+   "entryCount": 12,
+   "net": {},
+   "canceled": [
+    "t4"
+   ],
+   "notCounted": [
+    "t5",
+    "t6",
+    "t8",
+    "t9"
+   ],
+   "byCategoryTop": [
+    [
+     "c.food",
+     159999
+    ],
+    [
+     "c.shopping",
+     60000
+    ]
+   ],
+   "byCategory": [
+    [
+     "c.food",
+     129999
+    ],
+    [
+     "c.shopping",
+     60000
+    ],
+    [
+     "c.food.out",
+     30000
+    ]
+   ],
+   "byMember": [
+    [
+     "m.w",
+     119999
+    ],
+    [
+     "m.p",
+     70000
+    ],
+    [
+     "family",
+     30000
+    ]
+   ],
+   "byDay": {
+    "2026-11-30": [
+     9999,
+     0
+    ],
+    "2026-12-02": [
+     50000,
+     0
+    ],
+    "2026-12-03": [
+     30000,
+     0
+    ],
+    "2026-12-04": [
+     60000,
+     0
+    ],
+    "2026-12-06": [
+     0,
+     0
+    ],
+    "2026-12-10": [
+     0,
+     3000000
+    ],
+    "2026-12-13": [
+     70000,
+     0
+    ],
+    "2026-12-14": [
+     0,
+     0
+    ]
+   },
+   "carryIn": 0,
+   "budgetTotal": [
+    1000000,
+    219999
+   ],
+   "budgetLines": [
+    [
+     "c.food",
+     300000,
+     159999
+    ]
+   ]
+  }
+ ]
+}

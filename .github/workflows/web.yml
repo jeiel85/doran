@@ -1,0 +1,31 @@
+# PC 웹과 중계 시험(DECISIONS.md D-43). 웹 동기화 시험은 실제 중계 코드(relay/src)에 붙어 돌아서 둘을 함께 봅니다.
+name: web
+
+on:
+  pull_request:
+    paths: ["web/**", "relay/**", ".github/workflows/web.yml"]
+  push:
+    branches: [main]
+    paths: ["web/**", "relay/**", ".github/workflows/web.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      TZ: Asia/Seoul
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: 중계 시험
+        run: cd relay && npm test
+      - name: 웹 시험·빌드
+        run: |
+          cd web
+          npm ci
+          npm test
+          npm run build

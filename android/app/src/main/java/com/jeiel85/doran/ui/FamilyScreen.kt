@@ -159,13 +159,15 @@ fun FamilyScreen(nav: Nav) {
                 item {
                     SoftCard(padding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
                         info.members.forEach { d ->
-                            val who = s.members.values.firstOrNull { d.deviceId in it.deviceIds }?.name
+                            // PC 웹으로 연결한 기기(D-43)는 이름 뒤에 'PC'. 실시간 알림이 없는 게 정상이라 그 표시는 빼요.
+                            val pc = s.members.values.any { d.deviceId in it.webDeviceIds }
+                            val who = s.members.values.firstOrNull { d.deviceId in it.deviceIds }?.name?.let { if (pc) "$it PC" else it }
                                 // 보내는 가족 기기는 그 기기를 부른 초대로 사람을 찾아요(D-22). 끊긴 가족이면 이름 뒤에 표시.
                                 ?: Pairing.senderOf(d, s)?.let { m -> "${m.name} 폰" + if (m.removed) " · 끊긴 가족" else "" }
                             ListRow(
                                 (who ?: if (d.role == "sender") "보내는 가족 폰" else "가족 폰") + if (d.me) " · 이 폰" else "",
                                 "연결 ${Fmt.date(d.createdAt)} · 최근 ${Fmt.relative(d.seenAt)}" +
-                                    (if (!d.push) " · 실시간 알림 없음" else "") +
+                                    (if (!d.push && !pc) " · 실시간 알림 없음" else "") +
                                     // 깨우기가 연달아 실패한 기기(하드닝 #2): 폰이 꺼져 있거나 Play 서비스 문제일 수 있어요.
                                     (if (d.wakeFail >= 3) " · 실시간 알림 ${d.wakeFail}번 연속 실패" else ""),
                                 Icons.Rounded.Devices, if (d.role == "sender") P.c.apricot else P.c.pine,

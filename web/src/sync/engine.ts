@@ -1,0 +1,210 @@
+/**
+ * 동기화(폰의 sync/SyncEngine.kt + data/Ledger.kt). 받은 봉투를 가구 키(와 장부 안의 보내기 링크 키)로 풀어
+ * 엔티티마다 HLC가 가장 큰 것을 씁니다(DECISIONS.md D-2). 고칠 때는 받은 JSON 위에 고친 칸만 덮어써 웹이 모르는
+ * 필드를 지키고, 가구 키로 봉해 올립니다. 개인 키(나만 보는 용돈, D-7)는 PC에 없어 그 내역은 풀지 않고 둡니다.
+ */
+import { Hlc } from "../core/hlc";
+import { SealKey, fromUtf8, kidOf, opAad, unb64, utf8 } from "../crypto/crypto";
+import { ALL_TYPES, type Json, type Link, T } from "../ledger/model";
+import { LedgerState, type Row } from "../ledger/state";
+import { Relay, RelayError } from "../relay/relay";
+import type { OpStore, StoredOp } from "./store";
+
+export interface Session { spaceId: string; installId: string; deviceId: string; memberId: string | null }
+
+export type SyncPhase = "idle" | "syncing" | "offline" | "removed" | "error";
+export interface SyncStatus { phase: SyncPhase; lastOk: number | null; pending: number; message?: string }
+
+interface Opened { row: Row; viaLink: Link | null }
+
+export class Engine {
+  state: LedgerState = new LedgerState([]);
+  status: SyncStatus = { phase: "idle", lastOk: null, pending: 0 };
+  private rows = new Map<string, Row>();
+  private unopened: StoredOp[] = [];
+  private linkKeys = new Map<string, { key: SealKey; link: Link }>();
+  private readonly hlc: Hlc;
+  private listeners = new Set<() => void>();
+  private running: Promise<void> | null = null;
+
+  constructor(readonly relay: Relay, readonly store: OpStore, readonly hk: SealKey, readonly session: Session) {
+    this.hlc = new Hlc(session.installId);
+  }
+
+  subscribe(fn: () => void) { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; }
+  private emit() { for (const fn of this.listeners) fn(); }
+  private setStatus(p: Partial<SyncStatus>) { this.status = { ...this.status, ...p }; this.emit(); }
+
+  /** PC에 저장해 둔 봉투로 장부를 엽니다(서버에 닿지 않아도 됨). */
+  async load() {
+    await this.ingest(await this.store.ops());
+    this.status = { ...this.status, pending: (await this.store.outbox()).length };
+    this.emit();
+  }
+
+  private async open(op: StoredOp, key: SealKey, link: Link | null): Promise<Opened | null> {
+    const plain = await key.open(op.env, opAad(this.session.spaceId, op.ek));
+    if (!plain) return null;
+    let o: { t: string; id: string; h: string; d?: boolean; v?: Json | null };
+    try { o = JSON.parse(fromUtf8(plain)); } catch { return null; }
+    if (typeof o.t !== "string" || typeof o.id !== "string" || typeof o.h !== "string") return null;
+    if ((await key.entityKey(o.t, o.id)) !== op.ek) return null;
+    const deleted = o.d === true;
+    const json = deleted || !o.v ? null : o.v;
+    return { row: { type: o.t, id: o.id, h: o.h, deleted, json }, viaLink: link };
+  }
+
+  /** 보낸 가족이 링크 키로 올릴 수 있는 것: 자기 이름으로 된 공유 거래와 자기 카드 계좌뿐(SyncEngine.allowed). */
+  private allowed(o: Opened): boolean {
+    const link = o.viaLink;
+    if (!link) return true;
+    const v = o.row.json;
+    if (!v) return false;
+    if (o.row.type === T.TXN) return v.memberId === link.memberId && v.private !== true;
+    if (o.row.type === T.ACCOUNT) return v.ownerId === link.memberId;
+    return false;
+  }
+
+  private async refreshLinkKeys() {
+    for (const l of this.state.links.values()) {
+      if (l.revoked || !l.key) continue;
+      const raw = unb64(l.key);
+      const key = await SealKey.of(raw);
+      if (!this.linkKeys.has(key.kid)) this.linkKeys.set(key.kid, { key, link: l });
+    }
+    for (const [kid, v] of this.linkKeys) {
+      const cur = this.state.links.get(v.link.id);
+      if (!cur || cur.revoked) this.linkKeys.delete(kid);
+      else v.link = cur;
+    }
+  }
+
+  private apply(r: Row): boolean {
+    if (!ALL_TYPES.includes(r.type)) return false;
+    this.hlc.observe(r.h);
+    const k = `${r.type}:${r.id}`;
+    const old = this.rows.get(k);
+    if (old && old.h >= r.h) return false;
+    if (!r.deleted && !r.json) return false;
+    this.rows.set(k, r);
+    return true;
+  }
+
+  /** 봉투 묶음을 풀어 적용합니다. 링크 키로만 열리는 봉투는 링크가 들어온 뒤 다시 봅니다. */
+  private async ingest(ops: StoredOp[]) {
+    const pending = [...this.unopened, ...ops];
+    const left: StoredOp[] = [];
+    let changed = false;
+    for (const op of pending) {
+      const kid = kidOf(op.env);
+      if (kid === this.hk.kid) {
+        const o = await this.open(op, this.hk, null);
+        if (o) { changed = this.apply(o.row) || changed; continue; }
+      }
+      left.push(op);
+    }
+    if (changed) this.state = new LedgerState(this.rows.values());
+    await this.refreshLinkKeys();
+    const still: StoredOp[] = [];
+    let viaLinks = false;
+    for (const op of left) {
+      const lk = this.linkKeys.get(kidOf(op.env) ?? "");
+      const o = lk ? await this.open(op, lk.key, lk.link) : null;
+      if (!o) { still.push(op); continue; }
+      if (this.allowed(o)) viaLinks = this.apply(o.row) || viaLinks;
+    }
+    // 개인 키 봉투(나만 보는 용돈)와 끊긴 링크의 봉투는 열지 못한 채 남습니다.
+    this.unopened = still;
+    if (viaLinks) this.state = new LedgerState(this.rows.values());
+    if (changed || viaLinks) this.emit();
+  }
+
+  /**
+   * 올리고 받습니다. 도는 중에 다시 부르면 지금 회차가 끝난 뒤 한 번 더 돌아, 그사이 고친 것도 올라간 뒤에 끝납니다
+   * (도는 회차에 얹기만 하면 이미 outbox를 지나간 뒤라 새 변경이 남았어요).
+   */
+  sync(): Promise<void> {
+    if (this.running) {
+      this.again ??= this.running.then(() => { this.again = null; return this.sync(); });
+      return this.again;
+    }
+    this.running = this.run().finally(() => { this.running = null; });
+    return this.running;
+  }
+  private again: Promise<void> | null = null;
+
+  private async run() {
+    this.setStatus({ phase: "syncing" });
+    try {
+      await this.push();
+      await this.pull();
+      this.setStatus({ phase: "idle", lastOk: Date.now(), pending: (await this.store.outbox()).length, message: undefined });
+    } catch (e) {
+      const pending = (await this.store.outbox()).length;
+      if (e instanceof RelayError && e.status === 0) this.setStatus({ phase: "offline", pending });
+      // 연결이 끊긴 것으로 보는 것은 중계가 확실히 답한 두 경우뿐입니다(D-23). 다른 404·401은 다음에 다시 해 봅니다.
+      else if (e instanceof RelayError && ((e.status === 401 && e.code === "unauthorized") || (e.status === 404 && e.code === "space_not_found"))) {
+        this.setStatus({ phase: "removed", pending, message: "이 PC는 가족 기기에서 빠졌어요. 폰에서 다시 초대해 연결해 주세요." });
+      } else this.setStatus({ phase: "error", pending, message: e instanceof Error ? e.message : String(e) });
+    }
+  }
+
+  private async push() {
+    for (;;) {
+      const out = (await this.store.outbox()).slice(0, 200);
+      if (out.length === 0) return;
+      await this.relay.push(this.session.spaceId, out.map(({ ek, h, env }) => ({ ek, h, env })));
+      await this.store.ackOutbox(out.map(({ ek, h }) => ({ ek, h })));
+    }
+  }
+
+  private async pull() {
+    let after = await this.store.cursor();
+    for (;;) {
+      const page = await this.relay.pull(this.session.spaceId, after);
+      const ops = page.ops.map(({ ek, h, env }) => ({ ek, h, env }));
+      await this.store.putOps(ops);
+      await this.store.setCursor(page.next);
+      after = page.next;
+      await this.ingest(ops);
+      if (!page.more) break;
+    }
+  }
+
+  // --- 고치기 -------------------------------------------------------------------------------------
+
+  private async write(rows: Row[]) {
+    const ops: StoredOp[] = [];
+    for (const r of rows) {
+      const ek = await this.hk.entityKey(r.type, r.id);
+      const plain = { t: r.type, id: r.id, h: r.h, d: r.deleted, v: r.json, by: this.session.installId };
+      const env = await this.hk.seal(utf8(JSON.stringify(plain)), opAad(this.session.spaceId, ek));
+      ops.push({ ek, h: r.h, env });
+      this.apply(r);
+    }
+    await this.store.putOps(ops);
+    for (const op of ops) await this.store.addOutbox(op);
+    this.state = new LedgerState(this.rows.values());
+    this.status = { ...this.status, pending: (await this.store.outbox()).length };
+    this.emit();
+    void this.sync();
+  }
+
+  /** 엔티티 여러 건을 한 번에: 저장된 JSON 위에 [patch]의 칸만 덮어씁니다(Ledger.putAll). */
+  saveAll(items: { type: string; id: string; patch: Json }[]) {
+    return this.write(items.map(({ type, id, patch }) => {
+      const base = this.state.raw.get(`${type}:${id}`) ?? {};
+      return { type, id, h: this.hlc.next(), deleted: false, json: { ...base, ...patch } };
+    }));
+  }
+
+  save(type: string, id: string, patch: Json) { return this.saveAll([{ type, id, patch }]); }
+
+  /** 거래와, 그 거래를 취소한 취소 엔티티까지 함께 지웁니다(Ledger.deleteTxn). */
+  deleteTxns(ids: string[]) {
+    const all = new Set(ids);
+    for (const t of this.state.txns.values()) if (t.cancelOf && all.has(t.cancelOf)) all.add(t.id);
+    return this.write([...all].filter((id) => this.state.txns.has(id))
+      .map((id) => ({ type: T.TXN, id, h: this.hlc.next(), deleted: true, json: null })));
+  }
+}
