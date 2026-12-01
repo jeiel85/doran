@@ -130,7 +130,7 @@ cd relay && npm install && npm test
 
 ## PC 웹 (둥지 PC)
 
-https://jeiel85.github.io/doran/app/ — 폰의 가족 → 함께 쓸 사람 초대 → 링크 복사로 PC 브라우저를 가족 기기 하나로 연결해, 동기화된 가계부를 보고 정리합니다(DECISIONS.md D-43). 서버가 아니라 브라우저가 가구 키로 풉니다.
+https://jeiel85.github.io/doran/app/ — 폰의 가족 → **PC에서 보기** → PC로 보내기(카카오톡 '나와의 채팅' → PC 카카오톡에서 누르기)로 PC 브라우저를 가족 기기 하나로 연결해, 동기화된 가계부를 보고 정리합니다(DECISIONS.md D-43). 서버가 아니라 브라우저가 가구 키로 풉니다.
 
 구조(책임별로 나눈 순수 모듈 + 화면):
 

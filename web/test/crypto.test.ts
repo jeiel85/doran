@@ -95,3 +95,20 @@ describe("영수증 사진(D-12)", () => {
     expect(await k.open(env, blobAad("other"))).toBeNull();
   });
 });
+
+describe("앱의 'PC에서 보기' 링크", () => {
+  const secret = nb64(Buffer.alloc(32, 9));
+  test("둥지 PC 주소도 초대로 읽는다", () => {
+    expect(parseInvite(`https://jeiel85.github.io/doran/app/#m.${secret}.${nb64(Buffer.from("남편"))}`)?.inviter).toBe("남편");
+  });
+  test("주소창의 초대는 꺼내고 지운다, 탭 이름은 그대로", async () => {
+    const { takeInviteFromUrl } = await import("../src/sync/join");
+    let replaced: string | null = null;
+    const href = `https://jeiel85.github.io/doran/app/#m.${secret}`;
+    expect(takeInviteFromUrl({ hash: `#m.${secret}`, href, pathname: "/doran/app/" }, (u) => { replaced = u; })).toBe(href);
+    expect(replaced).toBe("/doran/app/");
+    replaced = null;
+    expect(takeInviteFromUrl({ hash: "#stats", href: "x", pathname: "/doran/app/" }, (u) => { replaced = u; })).toBeNull();
+    expect(replaced).toBeNull();
+  });
+});

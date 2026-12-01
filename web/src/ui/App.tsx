@@ -7,11 +7,13 @@ import { SealKey, unb64 } from "../crypto/crypto";
 import { MIN_PASSWORD, type Secrets, type Vault, lockSecrets, unlockSecrets } from "../crypto/vault";
 import { Relay } from "../relay/relay";
 import { Engine } from "../sync/engine";
-import { JoinError, attachTo, claimInvite, detach } from "../sync/join";
+import { JoinError, attachTo, claimInvite, detach, takeInviteFromUrl } from "../sync/join";
 import { IdbStore, type OpStore } from "../sync/store";
 import { Main } from "./Main";
 
 const IDLE_LOCK_MS = 15 * 60_000;
+/** 앱의 'PC에서 보기' 링크로 열렸으면 그 초대(주소창에서는 바로 지움). */
+const bootInvite = takeInviteFromUrl();
 
 type Phase =
   | { k: "boot" }
@@ -106,7 +108,7 @@ function Splash({ text }: { text: string }) {
 }
 
 function Join({ onJoined }: { onJoined: (s: Secrets, password: string) => Promise<void> }) {
-  const [link, setLink] = useState("");
+  const [link, setLink] = useState(bootInvite ?? "");
   const [pw, setPw] = useState("");
   const [pw2, setPw2] = useState("");
   const [busy, setBusy] = useState(false);
@@ -130,9 +132,10 @@ function Join({ onJoined }: { onJoined: (s: Secrets, password: string) => Promis
       <form class="gate-card" onSubmit={submit}>
         <div class="brand"><img src="icon-192.png" alt="" width="36" height="36" />둥지 PC</div>
         <h1>PC에서 가계부 보기</h1>
+        {bootInvite && <p class="info">폰에서 보낸 연결 링크를 받았어요. 이 PC에서 쓸 잠금 비밀번호만 정하면 돼요(30분 안에, 한 번만).</p>}
         <ol class="steps">
-          <li>폰에서 둥지 → 가족 → <b>함께 쓸 사람 초대</b></li>
-          <li><b>링크 복사</b>(또는 카카오톡 '나에게'로 보내기) 후 아래에 붙여 넣기</li>
+          <li>폰에서 둥지 → 가족 → <b>PC에서 보기</b> → <b>PC로 보내기</b>(카카오톡 '나와의 채팅')</li>
+          <li>PC 카카오톡에서 그 링크를 누르면 여기로 와요. 아니면 링크를 아래에 붙여 넣기</li>
           <li>이 PC에서만 쓸 잠금 비밀번호 정하기</li>
         </ol>
         <label for="link">초대 링크</label>
@@ -168,6 +171,7 @@ function Lock({ vault, onUnlock, onReset }: { vault: Vault; onUnlock: (s: Secret
       <form class="gate-card" onSubmit={submit}>
         <div class="brand"><img src="icon-192.png" alt="" width="36" height="36" />둥지 PC</div>
         <h1>잠겨 있어요</h1>
+        {bootInvite && <p class="info">이 PC는 이미 연결돼 있어요. 받은 링크로 처음부터 다시 연결하려면 아래 '비밀번호를 잊었어요'로 지운 뒤 연결하세요.</p>}
         <label for="unlock">웹 잠금 비밀번호</label>
         <input id="unlock" type="password" value={pw} onInput={(e) => setPw(e.currentTarget.value)} autoComplete="current-password" autoFocus required />
         {err && <p class="err" role="alert">{err}</p>}

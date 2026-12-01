@@ -496,6 +496,7 @@
 - **고칠 수 있는 것**: 손으로 넣은 내역은 전부. 알림·문자·가족 폰·고정지출이 기록한 내역은 카테고리·내용·메모·태그만(`web/src/ledger/edit.ts`의 `CAPTURED_CORE_EDITABLE`). 고칠 때는 받은 JSON 위에 고친 칸만 덮어써 웹이 모르는 필드를 지키고(D-2), 지울 때는 취소 엔티티까지 함께 지웁니다(`Ledger.deleteTxn`과 같음). 웹은 판정 로직(Hooks·Moves·Gaps)을 돌리지 않지만, 폰은 동기화로 받은 변경에도 Hooks를 돌리므로 결과는 폰에서 고친 것과 같습니다.
 - **합계는 폰 코드를 옮기되 같은 시험 장부로 맞춥니다.** `Stats.entries`·`counts`·`byCategory`·`byMember`·`byDay`·`budgets`·`carryIn`만 TypeScript로 옮기고, `web/test/fixtures/stats-parity.json`을 Kotlin `WebParityTest`와 웹 `stats.test.ts`가 함께 읽습니다. 폰 계산을 바꿔 Kotlin 시험이 깨지면 웹도 같이 고칩니다.
 - **동기화**: PC는 FCM이 없어 탭이 보이는 동안 1분마다·다시 볼 때 받습니다. PC가 올리면 중계가 폰들을 깨웁니다(이미 있음). 연결이 끊긴 것으로 보는 조건은 D-23과 같습니다.
+- **PC 주소 알리기**(2026-12-01 사용자 "PC 링크를 알 길이 없다, 카톡 PC로"): 앱 가족 → "PC에서 보기"가 '함께 쓸 사람' 초대를 만들어 같은 비밀값을 둥지 PC 주소(`…/doran/app/#m.<비밀값>.<초대한 사람>`, `Pairing.pcLink`)로 보냅니다(30분·1회). 웹은 이 주소로 열리면 초대 칸을 채우고 주소창에서 비밀값을 바로 지웁니다. 비밀값은 `#` 뒤라 서버·카카오 미리보기에 가지 않습니다.
 - **배포**: `web/`(Vite + TypeScript + Preact)을 빌드해 `docs/app/`에 넣고 지금의 Pages(main /docs)로 냅니다(https://jeiel85.github.io/doran/app/). 외부 스크립트·글꼴 없이 엄격한 CSP(`connect-src`는 중계만). 중계는 `jeiel85.github.io`(와 개발용 localhost:5173)에만 CORS를 엽니다.
 
 | 대안 | 버린 이유 |
