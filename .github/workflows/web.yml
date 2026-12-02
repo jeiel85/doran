@@ -3,10 +3,10 @@ name: web
 
 on:
   pull_request:
-    paths: ["web/**", "relay/**", ".github/workflows/web.yml"]
+    paths: ["web/**", "relay/**", "docs/app/**", ".github/workflows/web.yml"]
   push:
     branches: [main]
-    paths: ["web/**", "relay/**", ".github/workflows/web.yml"]
+    paths: ["web/**", "relay/**", "docs/app/**", ".github/workflows/web.yml"]
 
 permissions:
   contents: read
@@ -29,3 +29,11 @@ jobs:
           npm ci
           npm test
           npm run build
+      # Pages는 커밋된 docs/app/을 그대로 냅니다. 웹 소스만 고치고 빌드본을 안 올리면 옛 웹이 나가므로 맞는지 봅니다(#112).
+      - name: 빌드본(docs/app)이 소스와 맞는지
+        run: |
+          if [ -n "$(git status --porcelain -- docs/app)" ]; then
+            git status --short -- docs/app
+            echo "::error::docs/app/이 web/ 소스로 다시 빌드한 결과와 달라요. 'cd web && npm run build' 뒤 docs/app/도 함께 커밋해 주세요."
+            exit 1
+          fi

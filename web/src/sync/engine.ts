@@ -4,7 +4,7 @@
  * 필드를 지키고, 가구 키로 봉해 올립니다. 개인 키(나만 보는 용돈, D-7)는 PC에 없어 그 내역은 풀지 않고 둡니다.
  */
 import { Hlc } from "../core/hlc";
-import { SealKey, fromUtf8, kidOf, opAad, unb64, utf8 } from "../crypto/crypto";
+import { SealKey, b64, fromUtf8, kidOf, opAad, randomBytes, unb64, utf8 } from "../crypto/crypto";
 import { ALL_TYPES, type Json, type Link, T } from "../ledger/model";
 import { LedgerState, type Row } from "../ledger/state";
 import { Relay, RelayError } from "../relay/relay";
@@ -17,6 +17,32 @@ export interface SyncStatus { phase: SyncPhase; lastOk: number | null; pending: 
 
 interface Opened { row: Row; viaLink: Link | null }
 
+/**
+ * 같은 PC의 다른 탭과 새로 저장한 봉투를 나누는 통로(#112). 탭들은 IndexedDB(봉투·커서·outbox)를 같이 쓰지만 장부는 탭마다
+ * 메모리에 따로 풀어 두어서, 한 탭이 받거나 고친 것을 다른 탭은 다시 열 때까지 몰랐습니다(그 탭이 옛 JSON 위에 고쳐 덮어쓸 수 있음).
+ */
+export interface TabLink { post(ops: StoredOp[]): void; listen(fn: (ops: StoredOp[]) => void): void; close(): void }
+
+/** 브라우저의 BroadcastChannel로 만든 [TabLink]. 가구마다 따로 둡니다. 없는 환경이면 null(탭 하나처럼 동작). */
+export function tabLink(spaceId: string): TabLink | null {
+  if (typeof BroadcastChannel === "undefined") return null;
+  const ch = new BroadcastChannel(`doran-ops:${spaceId}`);
+  return {
+    post: (ops) => ch.postMessage(ops),
+    listen: (fn) => { ch.onmessage = (e: MessageEvent<StoredOp[]>) => { if (Array.isArray(e.data)) fn(e.data); }; },
+    close: () => ch.close(),
+  };
+}
+
+/**
+ * HLC의 기기 자리: 설치 id + 탭 꼬리표(#112). 탭마다 시계가 따로라 같은 엔티티를 같은 밀리초에 고치면 HLC 문자열이 똑같아져, 중계가
+ * 뒤에 온 것을 무시하고 그 탭은 자기 값을 최신으로 믿은 채 다른 기기와 어긋났습니다. 꼬리표가 다르면 같은 문자열이 나올 수 없습니다.
+ * 중계의 기기 자리 규칙(`[A-Za-z0-9_-]{1,32}`)에 맞게 32자 안으로 둡니다. 내역의 `by`(누가 고쳤나)는 설치 id 그대로입니다.
+ */
+export function hlcDevice(installId: string, tab: string = b64(randomBytes(4))): string {
+  return `${installId.slice(0, 31 - tab.length)}_${tab}`;
+}
+
 export class Engine {
   state: LedgerState = new LedgerState([]);
   status: SyncStatus = { phase: "idle", lastOk: null, pending: 0 };
@@ -26,9 +52,27 @@ export class Engine {
   private readonly hlc: Hlc;
   private listeners = new Set<() => void>();
   private running: Promise<void> | null = null;
+  /** 풀기는 한 번에 하나씩: 받은 봉투와 다른 탭이 알려 준 봉투가 겹쳐 들어와도 [unopened]를 잃지 않게. */
+  private ingesting: Promise<void> = Promise.resolve();
 
-  constructor(readonly relay: Relay, readonly store: OpStore, readonly hk: SealKey, readonly session: Session) {
-    this.hlc = new Hlc(session.installId);
+  constructor(readonly relay: Relay, readonly store: OpStore, readonly hk: SealKey, readonly session: Session,
+    private readonly tabs: TabLink | null = null) {
+    this.hlc = new Hlc(hlcDevice(session.installId));
+    tabs?.listen((ops) => { void this.fromOtherTab(ops); });
+  }
+
+  /** 다른 탭과의 통로를 닫습니다. 잠그거나 연결을 끊어 이 엔진을 버릴 때(가구 키가 메모리에 남지 않게). */
+  close() { this.tabs?.close(); }
+
+  /** 다른 탭이 받거나 고친 봉투: 이미 같은 저장소에 있으니 풀어서 이 탭의 장부에도 반영합니다. */
+  private async fromOtherTab(ops: StoredOp[]) {
+    try {
+      await this.ingest(ops);
+      this.status = { ...this.status, pending: (await this.store.outbox()).length };
+      this.emit();
+    } catch (e) {
+      this.setStatus({ phase: "error", message: e instanceof Error ? e.message : String(e) });
+    }
   }
 
   subscribe(fn: () => void) { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; }
@@ -91,7 +135,13 @@ export class Engine {
   }
 
   /** 봉투 묶음을 풀어 적용합니다. 링크 키로만 열리는 봉투는 링크가 들어온 뒤 다시 봅니다. */
-  private async ingest(ops: StoredOp[]) {
+  private ingest(ops: StoredOp[]): Promise<void> {
+    const next = this.ingesting.then(() => this.ingestNow(ops));
+    this.ingesting = next.catch(() => undefined);
+    return next;
+  }
+
+  private async ingestNow(ops: StoredOp[]) {
     const pending = [...this.unopened, ...ops];
     const left: StoredOp[] = [];
     let changed = false;
@@ -166,6 +216,7 @@ export class Engine {
       await this.store.putOps(ops);
       await this.store.setCursor(page.next);
       after = page.next;
+      if (ops.length > 0) this.tabs?.post(ops);
       await this.ingest(ops);
       if (!page.more) break;
     }
@@ -184,6 +235,7 @@ export class Engine {
     }
     await this.store.putOps(ops);
     for (const op of ops) await this.store.addOutbox(op);
+    this.tabs?.post(ops);
     this.state = new LedgerState(this.rows.values());
     this.status = { ...this.status, pending: (await this.store.outbox()).length };
     this.emit();

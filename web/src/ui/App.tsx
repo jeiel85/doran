@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { SealKey, unb64 } from "../crypto/crypto";
 import { MIN_PASSWORD, type Secrets, type Vault, lockSecrets, unlockSecrets } from "../crypto/vault";
 import { Relay } from "../relay/relay";
-import { Engine } from "../sync/engine";
+import { Engine, tabLink } from "../sync/engine";
 import { JoinError, attachTo, claimInvite, detach, takeInviteFromUrl } from "../sync/join";
 import { IdbStore, type OpStore } from "../sync/store";
 import { Main } from "./Main";
@@ -27,7 +27,7 @@ async function startEngine(store: OpStore, s: Secrets): Promise<Engine> {
   const relay = new Relay(s.relay, () => s.token);
   const hk = await SealKey.of(unb64(s.hk));
   const engine = new Engine(relay, store, hk,
-    { spaceId: s.spaceId, installId: s.installId, deviceId: s.deviceId, memberId: s.memberId });
+    { spaceId: s.spaceId, installId: s.installId, deviceId: s.deviceId, memberId: s.memberId }, tabLink(s.spaceId));
   await engine.load();
   return engine;
 }
@@ -52,6 +52,10 @@ export function App() {
     const vault = await store.current!.getMeta<Vault>("vault");
     setPhase(vault ? { k: "lock", vault } : { k: "join" });
   };
+
+  // 잠그거나 연결을 끊어 엔진을 버리면 다른 탭과의 통로도 닫습니다(버린 엔진이 가구 키를 쥔 채 남지 않게).
+  const engine = phase.k === "main" || phase.k === "pick" ? phase.engine : null;
+  useEffect(() => () => engine?.close(), [engine]);
 
   // 손대지 않으면 잠그기.
   useEffect(() => {
