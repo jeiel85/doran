@@ -28,7 +28,12 @@ async function startEngine(store: OpStore, s: Secrets): Promise<Engine> {
   const hk = await SealKey.of(unb64(s.hk));
   const engine = new Engine(relay, store, hk,
     { spaceId: s.spaceId, installId: s.installId, deviceId: s.deviceId, memberId: s.memberId }, tabLink(s.spaceId));
-  await engine.load();
+  try {
+    await engine.load();
+  } catch (e) {
+    engine.close(); // 열지 못한 엔진이 탭 통로에 붙어 남지 않게
+    throw e;
+  }
   return engine;
 }
 
