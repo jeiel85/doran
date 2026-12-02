@@ -797,7 +797,7 @@ class CaptureProcessor(
             else com.jeiel85.doran.logic.Moves.spent(ledger.value, cur, com.jeiel85.doran.logic.Moves.KEPT)
         ledger.saveTxn(next)
         noteMove(next)
-        if (remember) com.jeiel85.doran.logic.Moves.ruleKey(cur.issuer, cur.merchant)?.let { key ->
+        if (remember && com.jeiel85.doran.logic.Moves.canRemember(cur)) com.jeiel85.doran.logic.Moves.ruleKey(cur.issuer, cur.merchant)?.let { key ->
             settings.saveMoveRule(com.jeiel85.doran.data.MoveRule(key, listOfNotNull(cur.issuer, cur.merchant.ifBlank { null }).joinToString(" · "), moved))
         }
     }

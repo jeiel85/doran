@@ -496,7 +496,7 @@ fun GapsCard(nav: Nav) {
                     Text("같은 금액이 ${d.issuer ?: "다른 통장"}에 들어왔어요(${whenText(d.at)})", style = MaterialTheme.typography.bodySmall, color = P.c.pine)
                 }
                 fund?.let { f ->
-                    Text("${whenText(f.at)}에 받은 가족 돈과 같은 금액이에요. 쓴 돈이면 가족 돈에서 나간 것으로 기록해 용돈에서 빼요",
+                    Text("${whenText(f.at)}에 받은 가족 돈과 같은 금액이에요. 어느 쪽으로 답해도 그 가족 돈에서 나간 것으로 이어 용돈에서 빼요",
                         style = MaterialTheme.typography.bodySmall, color = P.c.pine)
                 }
                 Spacer(Modifier.height(8.dp))

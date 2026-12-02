@@ -144,12 +144,18 @@ object Gaps {
      * 빈틈의 답으로 남길 거래(나만 보는 용돈): [spent]면 용돈에서 쓴 돈(지출), 아니면 옮긴 돈(계좌 없는 이체, D-26 `Moves.USER`).
      * 쓴 돈인데 가족 돈([fund])과 맞으면 알림이 온 출금과 같이 '가족 돈에서 나감'(이체, `from:`)으로 남겨 용돈에서 빼고, 내역 화면에서
      * "용돈으로 쓴 돈이에요"로 되돌릴 수 있습니다.
+     * 옮긴 돈인데 가족 돈과 맞으면 그 가족 돈에 이어(`pick:`) 그 돈을 쓴 것으로 둡니다(#110). 잇지 않으면 가족 돈이 쓰이지 않은 채 남아
+     * [Moves.FUND_DAYS]일 안의 같은 금액 다른 출금이 그 가족 돈에서 나간 것으로 잘못 이어졌습니다. 사용자가 답한 것이라 `from:`처럼
+     * 다시 판정되지 않고, 가족 돈 표시가 풀리면 [Moves.orphanedPicks]가 옮긴 돈(`USER`)으로 되돌립니다.
      */
     fun answer(s: LedgerState, g: Gap, spent: Boolean, me: String, installId: String, deposit: Txn?, now: Long): Txn {
         val base = base(g, me, installId, answerAt(g, deposit), now)
         return if (spent) {
             val t = base.copy(merchant = "알림 없이 나간 돈", categoryId = com.jeiel85.doran.capture.Categorizer.categorize(s, "", Kind.EXPENSE))
             Moves.fundFor(s, t)?.let { Moves.paidFrom(t, it) } ?: t
-        } else base.copy(kind = Kind.TRANSFER, move = Moves.USER, merchant = deposit?.issuer?.let { "${g.bank} → $it" } ?: "알림 없이 옮긴 돈")
+        } else {
+            val t = base.copy(kind = Kind.TRANSFER, move = Moves.USER, merchant = deposit?.issuer?.let { "${g.bank} → $it" } ?: "알림 없이 옮긴 돈")
+            Moves.fundFor(s, t)?.let { Moves.pick(t, it) } ?: t
+        }
     }
 }

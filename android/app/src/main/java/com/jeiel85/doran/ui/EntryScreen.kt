@@ -370,7 +370,7 @@ fun EntryScreen(route: Route.Entry, nav: Nav) {
                                     if (!allFunds && choices.size > 3) Chip("더 보기 (${choices.size - 3})", false, { allFunds = true })
                                 }
                             }
-                            if (Moves.ruleKey(o.issuer, o.merchant) != null) {
+                            if (Moves.canRemember(o)) {
                                 Spacer(Modifier.height(8.dp))
                                 Chip("${listOfNotNull(o.issuer, o.merchant.ifBlank { null }).joinToString(" · ")} 출금은 앞으로도 이렇게", rememberMove,
                                     { rememberMove = !rememberMove })
