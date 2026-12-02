@@ -31,7 +31,7 @@ async function startEngine(store: OpStore, s: Secrets): Promise<Engine> {
   try {
     await engine.load();
   } catch (e) {
-    engine.close(); // 열지 못한 엔진이 탭 통로에 붙어 남지 않게
+    void engine.close(); // 열지 못한 엔진이 탭 통로에 붙어 남지 않게
     throw e;
   }
   return engine;
@@ -60,7 +60,7 @@ export function App() {
 
   // 잠그거나 연결을 끊어 엔진을 버리면 다른 탭과의 통로도 닫습니다(버린 엔진이 가구 키를 쥔 채 남지 않게).
   const engine = phase.k === "main" || phase.k === "pick" ? phase.engine : null;
-  useEffect(() => () => engine?.close(), [engine]);
+  useEffect(() => () => { void engine?.close(); }, [engine]);
 
   // 손대지 않으면 잠그기.
   useEffect(() => {

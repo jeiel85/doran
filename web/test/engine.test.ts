@@ -116,10 +116,13 @@ function tabBus() {
   const all: ((ops: StoredOp[]) => void)[] = [];
   return (): TabLink => {
     let me: ((ops: StoredOp[]) => void) | null = null;
+    let closed = false;
     return {
-      post: (ops) => { for (const fn of all) if (fn !== me) queueMicrotask(() => fn(ops)); },
+      post: (ops) => {
+        if (closed) throw new DOMException("BroadcastChannel is closed", "InvalidStateError"); for (const fn of all) if (fn !== me) queueMicrotask(() => fn(ops)); },
       listen: (fn) => { me = fn; all.push(fn); },
-      close: () => { if (me) all.splice(all.indexOf(me), 1); },
+      // 닫힌 BroadcastChannel처럼 닫은 뒤 보내면 InvalidStateError.
+      close: () => { closed = true; if (me) all.splice(all.indexOf(me), 1); },
     };
   };
 }
@@ -261,8 +264,44 @@ describe("PC 웹 동기화", () => {
         expect(a.state.txns.get("t1")?.memo).toBe(winner);
         expect(b.state.txns.get("t1")?.memo).toBe(winner);
       });
-      a.close();
-      b.close();
+      await a.close();
+      await b.close();
+    });
+
+    test("받는 중에 잠가도 받은 것은 다른 탭에 알린 뒤 닫힘(#116 리뷰)", async () => {
+      const phone = new Phone();
+      await phone.start();
+      await phone.push(phone.hk, T.TXN, "t1", { kind: "e", amount: 5000, at: clock, source: "manual", memo: "폰" });
+      const bus = tabBus();
+      const secrets = await claimInvite(BASE, await phone.invite());
+      const store = new MemoryStore();
+      const hk = await SealKey.of(unb64(secrets.hk));
+      const session = { spaceId: secrets.spaceId, installId: secrets.installId, deviceId: secrets.deviceId, memberId: null };
+      const relay = new Relay(BASE, () => secrets.token);
+      const a = new Engine(relay, store, hk, { ...session }, bus());
+      const b = new Engine(relay, store, hk, { ...session }, bus());
+      // 중계의 받기 응답을 붙잡아 두고, 그사이 탭 A를 잠급니다.
+      const real = globalThis.fetch;
+      let release!: () => void;
+      const gate = new Promise<void>((ok) => { release = ok; });
+      let pulling!: () => void;
+      const started = new Promise<void>((ok) => { pulling = ok; });
+      globalThis.fetch = (async (url: string, init?: RequestInit) => {
+        if (String(url).includes("/ops?") && (init?.method ?? "GET") === "GET") { pulling(); await gate; }
+        return real(url, init);
+      }) as typeof fetch;
+      const syncing = a.sync();
+      await started;
+      const closing = a.close();
+      const extra = a.sync(); // 닫는 중에는 새 동기화를 시작하지 않음
+      release();
+      await syncing;
+      await closing;
+      await extra;
+      globalThis.fetch = real;
+      expect(a.status.phase).toBe("idle");
+      await vi.waitFor(() => expect(b.state.txns.get("t1")?.memo).toBe("폰"));
+      await b.close();
     });
   });
 

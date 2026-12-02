@@ -61,8 +61,23 @@ export class Engine {
     tabs?.listen((ops) => { void this.fromOtherTab(ops); });
   }
 
-  /** 다른 탭과의 통로를 닫습니다. 잠그거나 연결을 끊어 이 엔진을 버릴 때(가구 키가 메모리에 남지 않게). */
-  close() { this.tabs?.close(); }
+  private closing = false;
+  private closed: Promise<void> | null = null;
+
+  /**
+   * 다른 탭과의 통로를 닫습니다. 잠그거나 연결을 끊어 이 엔진을 버릴 때(가구 키가 메모리에 남지 않게). 새 동기화는 시작하지 않고,
+   * 도는 중인 동기화는 지금 요청까지만 마친 뒤(받은 봉투를 다른 탭에 알리고 나서) 닫습니다. 먼저 닫으면 받은 봉투를 저장하고 공유
+   * 커서를 올린 다음 닫힌 채널에 알리다 실패해, 다른 탭은 그 변경을 받지 못하고 다음 동기화도 올라간 커서 뒤에서 시작했습니다(#116 리뷰).
+   */
+  close(): Promise<void> {
+    this.closing = true;
+    this.closed ??= (async () => {
+      await (this.again ?? this.running ?? Promise.resolve()).catch(() => undefined);
+      await this.ingesting;
+      this.tabs?.close();
+    })();
+    return this.closed;
+  }
 
   /** 다른 탭이 받거나 고친 봉투: 이미 같은 저장소에 있으니 풀어서 이 탭의 장부에도 반영합니다. */
   private async fromOtherTab(ops: StoredOp[]) {
@@ -174,6 +189,7 @@ export class Engine {
    * (도는 회차에 얹기만 하면 이미 outbox를 지나간 뒤라 새 변경이 남았어요).
    */
   sync(): Promise<void> {
+    if (this.closing) return Promise.resolve();
     if (this.running) {
       this.again ??= this.running.then(() => { this.again = null; return this.sync(); });
       return this.again;
@@ -187,7 +203,7 @@ export class Engine {
     this.setStatus({ phase: "syncing" });
     try {
       await this.push();
-      await this.pull();
+      if (!this.closing) await this.pull();
       this.setStatus({ phase: "idle", lastOk: Date.now(), pending: (await this.store.outbox()).length, message: undefined });
     } catch (e) {
       const pending = (await this.store.outbox()).length;
@@ -202,7 +218,7 @@ export class Engine {
   private async push() {
     for (;;) {
       const out = (await this.store.outbox()).slice(0, 200);
-      if (out.length === 0) return;
+      if (out.length === 0 || this.closing) return;
       await this.relay.push(this.session.spaceId, out.map(({ ek, h, env }) => ({ ek, h, env })));
       await this.store.ackOutbox(out.map(({ ek, h }) => ({ ek, h })));
     }
@@ -218,7 +234,7 @@ export class Engine {
       after = page.next;
       if (ops.length > 0) this.tabs?.post(ops);
       await this.ingest(ops);
-      if (!page.more) break;
+      if (!page.more || this.closing) break; // 닫는 중이면 받은 쪽까지만: 남은 쪽은 다음에 연 탭이 받습니다
     }
   }
 
