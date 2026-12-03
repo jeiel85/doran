@@ -511,8 +511,7 @@ class ParserTest {
 
     @Test fun merchantWithBankWordDoesNotBecomeTheIssuer() {
         // 은행 목록에서 NH농협이 토스뱅크보다 앞이라, 가맹점 "농협하나로마트"의 '농협'이 보낸 곳이 됐습니다.
-        val r = p("3,610원 결제
-토스뱅크 체크카드 | 농협하나로마트 양재점 잔액 540원")!!
+        val r = p("3,610원 결제\n토스뱅크 체크카드 | 농협하나로마트 양재점 잔액 540원")!!
         assertEquals("토스뱅크", r.issuer)
         assertEquals(3_610L, r.amount)
         assertTrue(r.merchant!!, r.merchant!!.contains("농협하나로마트"))
@@ -535,8 +534,7 @@ class ParserTest {
     }
 
     @Test fun depositWithPaidOutWordInMemoStaysDeposit() {
-        val r = p("[KB]입금 1,250,000원
-홍*동님 11/17 09:01 123456-**-***789 보험금지급 전자금융입금 1,250,000 잔액4,450,615")!!
+        val r = p("[KB]입금 1,250,000원\n홍*동님 11/17 09:01 123456-**-***789 보험금지급 전자금융입금 1,250,000 잔액4,450,615")!!
         assertEquals(Parsed.Type.DEPOSIT, r.type)
         assertEquals(1_250_000L, r.amount)
         // '지급'이 먼저 나오는 금고·우체국 출금은 그대로 출금입니다.
