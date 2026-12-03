@@ -335,6 +335,12 @@ class CaptureProcessor(
      * 같은 금액·3분 안에 이미 기록된 거래 [txnId]가 있어도, 지금 알림([route])이 그 거래를 이미 알린 같은 앱·번호의 **다른** 알림이면
      * 다른 거래입니다(같은 금액 자동이체 두 건 — [Notices]). 앱 푸시와 문자가 함께 알린 같은 결제는 지금처럼 한 건입니다.
      */
+    /**
+     * 원래 승인을 찾지 못해 수입으로 남긴 취소인지. 이런 취소는 [Txn.cancelOf]가 없어 중복 판정(같은 취소가 문자와 앱 알림으로 함께 옴)에
+     * 걸리지 않고 알림 경로마다 한 건씩 생겼습니다.
+     */
+    private fun orphanCancel(t: Txn): Boolean = t.kind == Kind.INCOME && t.cancelOf == null && t.memo == ORPHAN_CANCEL_MEMO
+
     private fun anotherNotice(txnId: String, route: Notices.Seen): Boolean =
         route.notice != null && Notices.another(db.capturesOf(txnId).map { Notices.Seen(it.source, it.pkg, it.notice) }, route.source, route.pkg, route.notice)
 
@@ -369,7 +375,7 @@ class CaptureProcessor(
 
         // 같은 승인이 앱 알림과 문자로 두 번 온 경우 (DECISIONS.md D-5). 같은 앱이 따로 올린 알림이면 다른 거래입니다(Notices).
         val dup = ledger.value.txns.values.firstOrNull {
-            it.accountId == account.id && it.amount == p.amount && it.kind == kind && (it.cancelOf != null) == isCancel &&
+            it.accountId == account.id && it.amount == p.amount && (it.kind == kind && (it.cancelOf != null) == isCancel || isCancel && orphanCancel(it)) &&
                 abs(it.at - at) <= sameMinutes && it.source.captured && !anotherNotice(it.id, route) &&
                 com.jeiel85.doran.logic.Moves.samePayer(kind, it.merchant, p.merchant)
         }
@@ -404,7 +410,7 @@ class CaptureProcessor(
                         categoryId = original.categoryId, merchant = p.merchant ?: original.merchant)
                 } else {
                     base(p, source, at, me, account, label).copy(kind = Kind.INCOME, categoryId = "c.income_etc",
-                        memo = "원래 승인을 찾지 못한 취소 — 확인해 주세요", needsReview = true)
+                        memo = ORPHAN_CANCEL_MEMO, needsReview = true)
                 }
             }
             Parsed.Type.WITHDRAWAL -> {
@@ -465,7 +471,7 @@ class CaptureProcessor(
         mine.firstOrNull {
             // 먼저 온 같은 출금 알림이 옮긴 돈(이체)으로 기록됐어도 같은 출금입니다(앱 푸시와 문자가 함께 오는 경우).
             val sameKind = it.kind == kind || bankOut && com.jeiel85.doran.logic.Moves.isMoved(it)
-            it.amount == p.amount && sameKind && (it.cancelOf != null) == isCancel && abs(it.at - at) <= sameMinutes && it.source.captured &&
+            it.amount == p.amount && (sameKind && (it.cancelOf != null) == isCancel || isCancel && orphanCancel(it)) && abs(it.at - at) <= sameMinutes && it.source.captured &&
                 !anotherNotice(it.id, route)
         }?.let { return Outcome("이미 기록됨(중복 알림)", it.id) }
         if (isCancel) {
@@ -481,7 +487,7 @@ class CaptureProcessor(
         val txn = if (isCancel) {
             val original = pickOriginal(ledger.value, mine.asSequence(), p, at)
             if (original != null) first.copy(cancelOf = original.id, categoryId = original.categoryId, merchant = p.merchant ?: original.merchant)
-            else first.copy(kind = Kind.INCOME, categoryId = "c.income_etc", memo = "원래 승인을 찾지 못한 취소 — 확인해 주세요", needsReview = true)
+            else first.copy(kind = Kind.INCOME, categoryId = "c.income_etc", memo = ORPHAN_CANCEL_MEMO, needsReview = true)
         } else first.copy(categoryId = Categorizer.categorize(ledger.value, first.merchant, kind))
         // 은행 입금은 가족이 가계부 통장에서 보낸 돈(가족 돈)인지 봅니다(D-28). 그 돈으로 나가는 출금은 용돈에서 뺍니다.
         val bankIn = p.type == Parsed.Type.DEPOSIT && !p.isCard && !isCancel
@@ -891,6 +897,8 @@ class CaptureProcessor(
 
     /** [Sent.ok]: 보냈거나 이미 보낸 결제인지. [route]: 이 알림의 경로·표시(같은 앱이 따로 올린 알림은 다른 거래, [Notices]). */
     private fun forward(p: Parsed, at: Long, link: OutLink, route: Notices.Seen): Sent {
+        // 카드값 출금은 지출이 아닙니다(D-5): 카드 승인을 이미 한 건씩 보냈으니, 이것까지 지출로 보내면 받는 가계부에 두 번 들어갑니다.
+        if (p.cardPaymentTo != null) return Sent("${link.label}: 카드값 출금이라 보내지 않음", true)
         val items = sentTo(link)
         val isCancel = p.type == Parsed.Type.CANCEL
         val kind = when (p.type) {
@@ -935,6 +943,7 @@ class CaptureProcessor(
     companion object {
         const val FAILED_RESULT = "결제·출금 실패 알림 · 기록 안 함"
         /** 범위 밖 통장의 카드값 출금: 기록하지 않지만 통장에서는 나간 돈이라, 알림 없이 나간 돈을 찾을 때 흐름에 넣습니다(D-31). 바꾸면 예전 행을 못 찾습니다. */
+        const val ORPHAN_CANCEL_MEMO = "원래 승인을 찾지 못한 취소 — 확인해 주세요"
         const val CARD_BILL_RESULT = "공유 범위 밖 카드값 출금 · 기록 안 함"
         const val SCHEDULED_RESULT = "결제·출금 예정 안내 · 기록 안 함"
         private const val PRIVATE_RESULT = "나만 보는 용돈으로 기록"

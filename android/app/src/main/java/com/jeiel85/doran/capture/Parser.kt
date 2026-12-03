@@ -47,6 +47,9 @@ data class Parsed(
 
 data class Issuer(val name: String, val card: Boolean, val aliases: List<String>) {
     fun matches(text: String): Boolean = aliases.any { text.contains(it, ignoreCase = true) }
+
+    /** 글에서 이 이름이 처음 나오는 자리. 없으면 -1. */
+    fun firstIndexIn(text: String): Int = aliases.map { text.indexOf(it, ignoreCase = true) }.filter { it >= 0 }.minOrNull() ?: -1
 }
 
 object Issuers {
@@ -118,11 +121,30 @@ object Issuers {
     /** 해석기가 아는 카드사·은행 이름인지. 아니면 "앞으로도 자동으로" 규칙으로 정한 간편결제 앱 등입니다(#18). */
     fun listed(name: String?): Boolean = name != null && all.any { it.name == name }
 
-    /** 카드사를 먼저 봅니다: "현대카드 출금"이 담긴 은행 문자는 은행 쪽 이름도 함께 있기 때문입니다. */
+    /**
+     * 카드사를 먼저 봅니다: "현대카드 출금"이 담긴 은행 문자는 은행 쪽 이름도 함께 있기 때문입니다.
+     * 같은 종류 안에서는 글에서 먼저 나온 이름을 고릅니다. 알림은 보낸 곳 이름으로 시작하고 가맹점·보낸 사람은 뒤에 오는데,
+     * 목록 순서로 고르면 "토스뱅크 체크카드 | 농협하나로마트"가 NH농협 결제가 됐습니다(가맹점 이름 속 '농협').
+     */
     fun find(text: String, preferBank: Boolean = false): Issuer? {
-        val cardHit = cards.firstOrNull { it.matches(text) }
-        val bankHit = banks.firstOrNull { it.matches(text) }
+        val cardHit = earliest(cards, text)
+        val bankHit = earliest(banks, text)
         return if (preferBank) bankHit ?: cardHit else cardHit ?: bankHit
+    }
+
+    private fun earliest(list: List<Issuer>, text: String): Issuer? =
+        list.map { it to it.firstIndexIn(text) }.filter { it.second >= 0 }.minByOrNull { it.second }?.first
+
+    /**
+     * 본문과 알림을 올린 앱 이름([hint])으로 보낸 곳을 정합니다. 본문에서 찾은 것이 은행뿐인데 앱이 카드사 앱이면 카드사입니다:
+     * 카드사 앱 푸시는 본문에 카드사 이름이 없을 수 있고("35,000원 일시불 농협하나로마트"), 그때 본문의 은행 이름은 가맹점에 든 낱말입니다.
+     */
+    fun resolve(text: String, hint: String?, preferBank: Boolean = false): Issuer? {
+        val body = find(text, preferBank)
+        // 입출금 알림(preferBank)은 본문의 은행이 맞습니다: 카드사 앱이 "○○은행 계좌에서 출금"을 알리는 글을 카드 승인으로 읽지 않게.
+        if (preferBank || body?.card == true) return body ?: hint?.let { find(it, preferBank) }
+        val app = hint?.let { find(it) }
+        return if (app?.card == true) app else body ?: app
     }
 }
 
@@ -304,14 +326,18 @@ object Parser {
         // 통장 이름 "입출금통장"·"자유입출금"의 '출금'은 거래가 아닙니다. 그대로 보면 이자 입금 알림이 출금(쓴 돈)이 됐습니다(2026-11-28 카카오뱅크).
         val flow = ACCOUNT_NAME.replace(text, " ")
         val deposit = Regex("""입금""").containsMatchIn(flow) && !flow.contains("입금예정")
-        val withdrawal = Regex("""출금|자동이체|이체출금|지급""").containsMatchIn(flow)
+        // '지급'은 우체국·금고가 출금을 이르는 말이지만 입금 알림의 적요에도 옵니다("입금 1,250,000원 … 보험금지급").
+        // 나가는 낱말이 '지급'뿐이고 '입금'이 그보다 먼저 나오면 적요로 보고 출금으로 치지 않습니다.
+        val paid = flow.indexOf("지급")
+        val withdrawal = Regex("""출금|자동이체|이체출금""").containsMatchIn(flow) ||
+            paid >= 0 && !(deposit && flow.indexOf("입금") < paid)
         // 둘 다 보이면 금액 바로 뒤 동사를 따릅니다. 없으면 전처럼 출금입니다.
         val verb = if (deposit && withdrawal) AMOUNT_VERB.find(flow)?.groupValues?.get(1) else null
         val approval = Regex("""승인|결제|사용""").containsMatchIn(text)
         val check = text.contains("체크")
 
         val preferBank = (deposit || withdrawal) && !approval
-        val issuer = Issuers.find(text, preferBank) ?: hint?.let { Issuers.find(it, preferBank) } ?: custom ?: return null
+        val issuer = Issuers.resolve(text, hint, preferBank) ?: custom ?: return null
         val type = when {
             cancel -> Parsed.Type.CANCEL
             issuer.card && (approval || !deposit && !withdrawal) -> Parsed.Type.APPROVAL
