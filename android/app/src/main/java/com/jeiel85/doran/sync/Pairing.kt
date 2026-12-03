@@ -214,11 +214,20 @@ object Pairing {
         Hub.identity.removeOutLink(spaceId)
     }
 
-    /** 가구에서 기기 내보내기(잃어버린 폰 등). 보내는 가족을 아예 끊을 때는 [revokeSender]가 링크와 기기를 함께 끊어요. */
+    /**
+     * 가구에서 기기 내보내기(잃어버린 폰 등). 보내는 가족을 아예 끊을 때는 [revokeSender]가 링크와 기기를 함께 끊어요.
+     * 중계에서 뺀 뒤 장부의 구성원 기기 목록(`deviceIds`·`webDeviceIds`)에서도 지워, 내보낸 PC·폰의 id가 장부에 쌓이지 않게 합니다(#115).
+     */
     suspend fun removeDevice(deviceId: String) = withContext(Dispatchers.IO) {
         val space = Hub.identity.value.spaceId ?: return@withContext
         Relay { Hub.identity.token }.removeMember(space, deviceId)
+        withoutDevice(Hub.ledger.value.members.values, deviceId).forEach { Hub.ledger.saveMember(it) }
     }
+
+    /** 기기 [deviceId]를 기기 목록에 가진 구성원들을, 그 기기를 뺀 모습으로. 고칠 것이 없으면 빈 목록. */
+    fun withoutDevice(members: Collection<Member>, deviceId: String): List<Member> =
+        members.filter { deviceId in it.deviceIds || deviceId in it.webDeviceIds }
+            .map { it.copy(deviceIds = it.deviceIds - deviceId, webDeviceIds = it.webDeviceIds - deviceId) }
 
     /**
      * 보내는 가족 끊기: 링크 키를 끊긴 것으로 표시하고(이후 그 키로 온 내역은 버림), 그 초대로 들어온 기기도

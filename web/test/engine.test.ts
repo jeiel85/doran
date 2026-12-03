@@ -3,13 +3,13 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 // @ts-expect-error 중계는 JS라 타입이 없습니다.
 import { handle } from "../../relay/src/index.js";
 import { SealKey, unb64 } from "../src/crypto/crypto";
-import { Engine } from "../src/sync/engine";
+import { Engine, type TabLink, hlcDevice } from "../src/sync/engine";
 import { attachTo, claimInvite, detach } from "../src/sync/join";
-import { MemoryStore } from "../src/sync/store";
+import { MemoryStore, type StoredOp } from "../src/sync/store";
 import { Relay } from "../src/relay/relay";
 import { T } from "../src/ledger/model";
 
@@ -111,6 +111,22 @@ class Phone {
   }
 }
 
+/** 같은 PC의 탭들(BroadcastChannel 대역): 보낸 탭을 뺀 나머지에 다음 차례에 전합니다. */
+function tabBus() {
+  const all: ((ops: StoredOp[]) => void)[] = [];
+  return (): TabLink => {
+    let me: ((ops: StoredOp[]) => void) | null = null;
+    let closed = false;
+    return {
+      post: (ops) => {
+        if (closed) throw new DOMException("BroadcastChannel is closed", "InvalidStateError"); for (const fn of all) if (fn !== me) queueMicrotask(() => fn(ops)); },
+      listen: (fn) => { me = fn; all.push(fn); },
+      // 닫힌 BroadcastChannel처럼 닫은 뒤 보내면 InvalidStateError.
+      close: () => { closed = true; if (me) all.splice(all.indexOf(me), 1); },
+    };
+  };
+}
+
 async function webJoin(phone: Phone) {
   const secrets = await claimInvite(BASE, await phone.invite());
   const store = new MemoryStore();
@@ -206,6 +222,87 @@ describe("PC 웹 동기화", () => {
     expect(ledger.get("member:m.w")!.v!.webDeviceIds).toEqual([]);
     const sp = await call("GET", `/v1/spaces/${phone.space}`, phone.token);
     expect((sp.members as { deviceId: string }[]).map((x) => x.deviceId)).not.toContain(b.secrets.deviceId);
+  });
+
+  test("HLC 기기 자리는 탭마다 다르고 중계 규칙(32자) 안", () => {
+    const id = "A".repeat(22);
+    const a = hlcDevice(id);
+    expect(a).toMatch(/^[A-Za-z0-9_-]{1,32}$/);
+    expect(a.startsWith(id)).toBe(true);
+    expect(hlcDevice(id)).not.toBe(a);
+    expect(hlcDevice("B".repeat(40), "tab1")).toHaveLength(32);
+  });
+
+  describe("같은 PC의 탭 두 개(#112)", () => {
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    test("같은 밀리초에 같은 내역을 고쳐도 한 값으로 모이고, 한 탭이 받은 것을 다른 탭도 봄", async () => {
+      // 두 탭의 시계를 같은 밀리초에 묶어, 탭마다 따로인 HLC가 같은 문자열을 내던 경우를 만듭니다.
+      vi.spyOn(Date, "now").mockReturnValue(1_900_000_000_000);
+      const phone = new Phone();
+      await phone.start();
+      await phone.push(phone.hk, T.TXN, "t1", { kind: "e", amount: 5000, at: clock, source: "manual", memo: "폰" });
+      const bus = tabBus();
+      const secrets = await claimInvite(BASE, await phone.invite());
+      const store = new MemoryStore();
+      const hk = await SealKey.of(unb64(secrets.hk));
+      const session = { spaceId: secrets.spaceId, installId: secrets.installId, deviceId: secrets.deviceId, memberId: null };
+      const relay = new Relay(BASE, () => secrets.token);
+      const a = new Engine(relay, store, hk, { ...session }, bus());
+      const b = new Engine(relay, store, hk, { ...session }, bus());
+      await a.sync();
+      await vi.waitFor(() => expect(b.state.txns.get("t1")?.memo).toBe("폰")); // A가 받은 것을 B도 풂
+
+      await Promise.all([a.save(T.TXN, "t1", { memo: "탭A" }), b.save(T.TXN, "t1", { memo: "탭B" })]);
+      await a.sync();
+      await b.sync();
+      await a.sync();
+      const ledger = await phone.pull([phone.hk]);
+      const winner = ledger.get("txn:t1")!.v!.memo;
+      expect(["탭A", "탭B"]).toContain(winner);
+      await vi.waitFor(() => {
+        expect(a.state.txns.get("t1")?.memo).toBe(winner);
+        expect(b.state.txns.get("t1")?.memo).toBe(winner);
+      });
+      await a.close();
+      await b.close();
+    });
+
+    test("받는 중에 잠가도 받은 것은 다른 탭에 알린 뒤 닫힘(#116 리뷰)", async () => {
+      const phone = new Phone();
+      await phone.start();
+      await phone.push(phone.hk, T.TXN, "t1", { kind: "e", amount: 5000, at: clock, source: "manual", memo: "폰" });
+      const bus = tabBus();
+      const secrets = await claimInvite(BASE, await phone.invite());
+      const store = new MemoryStore();
+      const hk = await SealKey.of(unb64(secrets.hk));
+      const session = { spaceId: secrets.spaceId, installId: secrets.installId, deviceId: secrets.deviceId, memberId: null };
+      const relay = new Relay(BASE, () => secrets.token);
+      const a = new Engine(relay, store, hk, { ...session }, bus());
+      const b = new Engine(relay, store, hk, { ...session }, bus());
+      // 중계의 받기 응답을 붙잡아 두고, 그사이 탭 A를 잠급니다.
+      const real = globalThis.fetch;
+      let release!: () => void;
+      const gate = new Promise<void>((ok) => { release = ok; });
+      let pulling!: () => void;
+      const started = new Promise<void>((ok) => { pulling = ok; });
+      globalThis.fetch = (async (url: string, init?: RequestInit) => {
+        if (String(url).includes("/ops?") && (init?.method ?? "GET") === "GET") { pulling(); await gate; }
+        return real(url, init);
+      }) as typeof fetch;
+      const syncing = a.sync();
+      await started;
+      const closing = a.close();
+      const extra = a.sync(); // 닫는 중에는 새 동기화를 시작하지 않음
+      release();
+      await syncing;
+      await closing;
+      await extra;
+      globalThis.fetch = real;
+      expect(a.status.phase).toBe("idle");
+      await vi.waitFor(() => expect(b.state.txns.get("t1")?.memo).toBe("폰"));
+      await b.close();
+    });
   });
 
   test("이미 쓴 초대·보내기 전용 초대는 알아듣게 거절", async () => {

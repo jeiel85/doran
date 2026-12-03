@@ -211,6 +211,12 @@ object Moves {
         return Issuers.canonical(issuer) + "|" + memo
     }
 
+    /**
+     * 출금 [t]에 "앞으로도 이렇게" 규칙을 만들 수 있는지(#110). 규칙은 알림·문자로 기록되는 출금을 판정할 때만 쓰여서, 직접 남긴 내역
+     * (알림 없이 나간 돈의 답 "KB국민은행 · 알림 없이 나간 돈" 등)으로 만든 규칙은 그 이름의 출금 알림이 오지 않아 쓰이지 않습니다.
+     */
+    fun canRemember(t: Txn): Boolean = t.source.captured && ruleKey(t.issuer, t.merchant) != null
+
     // --- 가족 돈: 가족이 가계부 통장에서 내 범위 밖 통장으로 보낸 돈 (D-28 C) ---------------------------
 
     /** 나만 보는 입금: 가족이 가계부 통장에서 보낸 돈. 보낸 출금 id가 뒤에 붙습니다. */

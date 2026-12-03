@@ -193,6 +193,40 @@ class GapsTest {
         assertEquals(Kind.EXPENSE, Gaps.answer(s, g.copy(amount = 180_000), spent = true, me = "h", installId = "me", deposit = null, now = at(5000)).kind)
     }
 
+    @Test fun aMovedGapPaidWithFamilyMoneyUsesUpThatMoney() {
+        // #110: 가족 돈과 같은 빈틈을 '옮긴 돈'으로 답해도 그 가족 돈을 쓴 것으로 이어야, 35일 안의 같은 금액 다른 출금이
+        // 그 가족 돈에서 나간 것으로 잘못 이어지지 않습니다.
+        val kb = "KB국민은행"
+        val fund = kbDeposit("f", 190_000, at(0)).copy(move = "fund:wife-out")
+        val g = Gaps.Gap(kb, 190_000, at(3 * 24 * 60), at(3 * 24 * 60 + 5), "c9")
+        val s = state(fund)
+        val t = Gaps.answer(s, g, spent = false, me = "h", installId = "me", deposit = null, now = at(5000))
+        assertEquals(Kind.TRANSFER, t.kind)
+        assertEquals("f", Moves.fromOf(t))
+        assertTrue(Moves.picked(t)) // 사용자가 답한 것: 자동 판정처럼 다시 판정하지 않음
+        assertFalse(Moves.automatic(t.move))
+        assertEquals("알림 없이 옮긴 돈", t.merchant)
+        // 그 뒤 같은 통장·같은 금액 출금은 이 가족 돈과 이어지지 않음
+        val later = Txn("w2", Kind.EXPENSE, 190_000, at(10 * 24 * 60), merchant = "관리비", memberId = "h", source = Source.PUSH,
+            issuer = kb, private = true, createdBy = "me", createdAt = at(10 * 24 * 60))
+        assertNull(Moves.fundFor(state(fund, t, later), later))
+        // 가족 돈 표시가 풀리면 옮긴 돈으로 돌아감
+        val released = Moves.orphanedPicks(state(fund.copy(move = null), t), "h", "me")
+        assertEquals(listOf(Moves.USER), released.map { it.move })
+        // 가족 돈이 없으면 예전처럼 옮긴 돈(USER)
+        assertEquals(Moves.USER, Gaps.answer(state(), g, spent = false, me = "h", installId = "me", deposit = null, now = at(5000)).move)
+    }
+
+    @Test fun onlyCapturedWithdrawalsOfferARule() {
+        // #110: 알림 없이 나간 돈의 답(직접 남긴 내역)에는 '앞으로도 이렇게'를 두지 않음 — 그 이름의 출금 알림이 오지 않아 쓰이지 않음
+        val g = Gaps.Gap(toss, 70_000, at(0), at(300), "c2")
+        val answered = Gaps.answer(state(), g, spent = true, me = "h", installId = "me", deposit = null, now = at(400))
+        assertFalse(Moves.canRemember(answered))
+        val captured = answered.copy(source = Source.PUSH, merchant = "홍*동")
+        assertTrue(Moves.canRemember(captured))
+        assertFalse(Moves.canRemember(captured.copy(merchant = ""))) // 메모가 비면 기억하지 않음(ruleKey)
+    }
+
     @Test fun counterpartSkipsTheSameBankAndOtherAmounts() {
         val g = Gaps.Gap(toss, 70_000, at(0), at(300), "c2")
         assertNull(Gaps.counterpart(state(kbDeposit("d", 40_000, at(100))), g, "h"))

@@ -1,5 +1,6 @@
 package com.jeiel85.doran
 
+import com.jeiel85.doran.model.Member
 import com.jeiel85.doran.sync.Pairing
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -26,5 +27,14 @@ class PcLinkTest {
 
     @Test fun otherCodesUntouched() {
         assertEquals("doran:1:abc", Pairing.pcLink("doran:1:abc"))
+    }
+
+    @Test fun removedDeviceLeavesTheMemberLists() {
+        // 폰에서 PC를 내보내면 구성원 기기 목록에서도 빠집니다(#115). 다른 기기·다른 구성원은 그대로.
+        val h = Member("m.h", "남편", deviceIds = listOf("phone", "pc"), webDeviceIds = listOf("pc"))
+        val w = Member("m.w", "아내", deviceIds = listOf("wifePhone"))
+        val changed = Pairing.withoutDevice(listOf(h, w), "pc")
+        assertEquals(listOf(h.copy(deviceIds = listOf("phone"), webDeviceIds = emptyList())), changed)
+        assertEquals(emptyList<Member>(), Pairing.withoutDevice(listOf(h, w), "unknown"))
     }
 }
