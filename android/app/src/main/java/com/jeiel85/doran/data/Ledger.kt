@@ -88,6 +88,9 @@ class Ledger(private val db: Db, val hlc: Hlc) {
         var s = LedgerState()
         val rows = db.allEntities()
         for (r in rows) {
+            // 저장된 HLC 가운데 가장 큰 값부터 이어 갑니다. 시계가 앞선 가족 폰·PC가 쓴 내역을 앱이 새로 뜬 직후에 고치면
+            // 새 HLC가 옛 값보다 작아, 중계와 가족 폰이 그 수정을 말없이 버렸어요(이 폰에만 고친 값이 남음).
+            hlc.observe(r.hlc)
             if (r.deleted) continue
             runCatching { s = s.with(r.type, r.id, JSONObject(r.json)) }
         }

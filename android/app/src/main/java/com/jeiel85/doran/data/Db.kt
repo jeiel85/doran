@@ -80,8 +80,12 @@ class Db(context: Context) : SQLiteOpenHelper(context, "doran.db", null, 5) {
         }, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
+    /**
+     * 이미 줄에 있는 엔티티면 새 seq로 다시 넣습니다(REPLACE = 옛 행을 지우고 새로 넣음). IGNORE였을 때는 올리는 도중에
+     * 같은 엔티티가 또 바뀌면 옛 seq가 그대로 남았다가 [ackOutbox]에 지워져, 두 번째 변경이 가족 폰에 가지 않았어요.
+     */
     fun enqueue(db: SQLiteDatabase, type: String, id: String) {
-        db.execSQL("INSERT OR IGNORE INTO outbox (type, id) VALUES (?, ?)", arrayOf(type, id))
+        db.execSQL("INSERT OR REPLACE INTO outbox (type, id) VALUES (?, ?)", arrayOf(type, id))
     }
 
     fun outbox(limit: Int): List<Triple<Long, String, String>> =
