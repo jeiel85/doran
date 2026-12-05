@@ -240,4 +240,39 @@ class MovesTest {
         assertEquals(listOf("o2"), Moves.affected(afterKeep, listOf(first to kept), "h", install).map { it.id })
         assertEquals("d", Moves.pairOf(judge(afterKeep, second)))
     }
+
+    // --- 같은 은행 두 통장끼리 옮긴 돈 (2026-12-05) -------------------------------------------------------
+    // 남편 폰: 범위 밖 KB 통장(끝자리 966)에서 같은 은행의 다른 범위 밖 통장(886)으로 옮겼는데, 같은 은행 입금은 같은 통장일 수 있다고
+    // 짝 후보에서 빼서 '용돈에서 쓴 돈'으로 잡힘. 끝자리는 합성 값입니다.
+
+    @Test fun movingBetweenTwoAccountsOfTheSameBankIsMoved() {
+        val w = out("o1", 23_000, ms(21, 38), merchant = "홍길동").copy(acct = "966")
+        val d = myIn("i1", 23_000, ms(21, 38), "KB국민은행").copy(acct = "886")
+        val j = judge(ledger(d, w), w)
+        assertEquals(Kind.TRANSFER, j.kind)
+        assertEquals("i1", Moves.pairOf(j))
+        assertEquals(0L, Stats.allowanceSpent(ledger(d, j), "h", p))
+    }
+
+    @Test fun theSameAccountOrAnUnknownTailIsStillNotItsOwnCounterpart() {
+        // 급여가 들어온 그 통장에서 바로 나간 돈(D-26의 이유): 끝자리가 같으면 여전히 짝이 아닙니다.
+        val w = out("o1", 23_000, ms(21, 38), merchant = "홍길동").copy(acct = "966")
+        val same = myIn("i1", 23_000, ms(21, 30), "KB국민은행").copy(acct = "123456-**-***966".takeLast(3))
+        assertEquals(Moves.AUTO, judge(ledger(same, w), w).move)
+        // 한쪽 끝자리를 모르면(끝자리를 남기기 전의 기록 등) 같은 통장일 수 있어 짝짓지 않습니다.
+        val unknown = myIn("i2", 23_000, ms(21, 30), "KB국민은행")
+        assertEquals(Moves.AUTO, judge(ledger(unknown, w), w).move)
+        // 앱 푸시와 문자가 가리는 자리가 달라 끝자리 길이가 달라도 같은 통장이면 같은 통장
+        val longer = myIn("i3", 23_000, ms(21, 30), "KB국민은행").copy(acct = "02966")
+        assertEquals(Moves.AUTO, judge(ledger(longer, w), w).move)
+    }
+
+    @Test fun aLateDepositOfAnotherAccountOfTheSameBankRejudgesTheWithdrawal() {
+        // 출금 알림이 먼저 와 '쓴 돈'으로 기록된 뒤 다른 통장 입금 알림이 오면 다시 판정합니다.
+        val w = Moves.spent(ledger(), out("o1", 23_000, ms(21, 38), merchant = "홍길동").copy(acct = "966"), Moves.AUTO)
+        val d = myIn("i1", 23_000, ms(21, 38), "KB국민은행").copy(acct = "886")
+        val s = ledger(d, w)
+        assertEquals(listOf("o1"), Moves.affected(s, listOf(null to d), "h", install).map { it.id })
+        assertEquals("i1", Moves.pairOf(judge(s, w)))
+    }
 }

@@ -232,6 +232,11 @@ data class Txn(
      * 장부 저장이 받은 칸만 덮어써(`Ledger.putAll`) 태그는 남습니다.
      */
     val tags: List<String> = emptyList(),
+    /**
+     * 은행 알림에 보인 계좌번호 끝자리(가린 번호의 끝, 예: "886"). 같은 은행의 두 통장을 가르는 데 씁니다: 계좌를 만들지 않는 나만 보는
+     * 통장(D-19)끼리 옮긴 돈 판정(D-26)과 통장마다 잔액(D-33). 카드 알림이나 끝자리가 없는 알림은 null.
+     */
+    val acct: String? = null,
 ) {
     val isCancel get() = cancelOf != null
     fun json(): JSONObject = JSONObject().put("kind", kind.code).put("amount", amount).put("at", at)
@@ -240,7 +245,7 @@ data class Txn(
         .put("installment", installment).putN("cancelOf", cancelOf).putN("cumulative", cumulative)
         .putN("issuer", issuer).putN("cardLabel", cardLabel).putN("foreign", foreign).put("needsReview", needsReview)
         .put("receiptIds", receiptIds.json()).put("private", private).put("personal", personal).putN("recurringId", recurringId)
-        .putN("createdBy", createdBy).put("createdAt", createdAt).putN("move", move).put("tags", tags.json())
+        .putN("createdBy", createdBy).put("createdAt", createdAt).putN("move", move).put("tags", tags.json()).putN("acct", acct)
     companion object {
         fun from(id: String, o: JSONObject) = Txn(
             id = id, kind = Kind.of(o.str("kind")), amount = o.long("amount") ?: 0, at = o.long("at") ?: 0,
@@ -250,7 +255,7 @@ data class Txn(
             cumulative = o.long("cumulative"), issuer = o.str("issuer"), cardLabel = o.str("cardLabel"),
             foreign = o.str("foreign"), needsReview = o.optBoolean("needsReview"), receiptIds = o.strs("receiptIds"),
             private = o.optBoolean("private"), personal = o.optBoolean("personal"), recurringId = o.str("recurringId"), createdBy = o.str("createdBy"),
-            createdAt = o.long("createdAt") ?: 0, move = o.str("move"), tags = o.strs("tags"),
+            createdAt = o.long("createdAt") ?: 0, move = o.str("move"), tags = o.strs("tags"), acct = o.str("acct"),
         )
     }
 }

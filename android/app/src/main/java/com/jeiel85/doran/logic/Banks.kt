@@ -23,6 +23,12 @@ object Banks {
         return minOf(a.length, b.length) >= 2 && (a.endsWith(b) || b.endsWith(a))
     }
 
+    /**
+     * 같은 은행 알림 두 개의 끝자리 [a]·[b]가 서로 다른 통장을 가리키는지: 둘 다 보이고 [tailMatch]가 아니면 다른 통장입니다.
+     * 한쪽이라도 모르면 다르다고 하지 않습니다(같은 통장일 수 있음). 2026-12-05: KB 두 통장끼리 옮긴 돈이 같은 통장으로 보였음.
+     */
+    fun otherAccount(a: String?, b: String?): Boolean = a != null && b != null && !tailMatch(a, b)
+
     private fun banksOf(accounts: Collection<Account>, issuer: String, me: String?) = accounts
         .filter { it.type == AccountType.BANK && it.institution?.let { i -> Issuers.same(i, issuer) } == true && (it.ownerId == me || it.ownerId == null) }
         .sortedBy { it.order }
@@ -104,18 +110,21 @@ object Banks {
         return anchor + flows.filter { it.at > anchorAt }.sumOf { Gaps.delta(it) ?: 0L }
     }
 
-    /** 나만 보는 통장 하나: [bank] 이름, 마지막 잔액 알림, 계산한 지금 잔액, 그 통장의 드나듦(최근 것 먼저). */
+    /**
+     * 나만 보는 통장 하나: [bank] 통장 이름(같은 은행 통장을 끝자리로 나눴으면 "KB국민은행 ···886", [Gaps.pot]), 마지막 잔액 알림,
+     * 계산한 지금 잔액, 그 통장의 드나듦(최근 것 먼저).
+     */
     data class Private(val bank: String, val balance: Long?, val balanceAt: Long?, val txns: List<Txn>)
 
     /** 체크카드 알림으로 기록된 나만 보는 거래(그 은행 통장에서 나간 돈). */
     data class Check(val id: String, val bank: String, val at: Long)
 
     /** 기록하지 않은 범위 밖 카드값 출금(D-19 — 지출이 아니지만 통장에서는 나간 돈). [to]: 카드사. */
-    data class Bill(val bank: String, val at: Long, val amount: Long, val to: String) {
+    data class Bill(val bank: String, val at: Long, val amount: Long, val to: String, val acct: String? = null) {
         /** 알림 원문 줄과 이 폰에 남긴 것이 같은 출금이면 같은 열쇠(받은 시각·금액). */
         val key: String get() = "bill:$bank:$at:$amount"
         fun txn(me: String) = Txn(id = key, kind = Kind.TRANSFER, amount = amount, at = at, memberId = me, merchant = "$to 카드값",
-            issuer = bank, private = true)
+            issuer = bank, private = true, acct = acct)
     }
 
     /**
@@ -140,7 +149,9 @@ object Banks {
 
         fun json(): String = org.json.JSONObject()
             .put("checks", org.json.JSONArray(checks.map { org.json.JSONObject().put("id", it.id).put("bank", it.bank).put("at", it.at) }))
-            .put("bills", org.json.JSONArray(bills.map { org.json.JSONObject().put("bank", it.bank).put("at", it.at).put("amount", it.amount).put("to", it.to) }))
+            .put("bills", org.json.JSONArray(bills.map { b ->
+                org.json.JSONObject().put("bank", b.bank).put("at", b.at).put("amount", b.amount).put("to", b.to).apply { b.acct?.let { put("acct", it) } }
+            }))
             .toString()
 
         companion object {
@@ -149,7 +160,7 @@ object Banks {
                 fun list(k: String) = o.optJSONArray(k)?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty()
                 return Kept(
                     list("checks").mapNotNull { c -> c.optString("id").takeIf { it.isNotEmpty() }?.let { Check(it, c.optString("bank"), c.optLong("at")) } },
-                    list("bills").map { b -> Bill(b.optString("bank"), b.optLong("at"), b.optLong("amount"), b.optString("to")) },
+                    list("bills").map { b -> Bill(b.optString("bank"), b.optLong("at"), b.optLong("amount"), b.optString("to"), b.optString("acct").ifEmpty { null }) },
                 )
             }
         }
@@ -189,20 +200,34 @@ object Banks {
     const val MAX_KEPT = 500
 
     /**
-     * 나만 보는 통장 목록(D-33): 공유 범위 밖에 둔 은행마다 마지막 잔액 알림([anchors], 은행 → 잔액·시각) + 그 뒤의 드나듦.
+     * 나만 보는 통장 목록(D-33): 공유 범위 밖에 둔 은행마다 마지막 잔액 알림([anchors], [Gaps.anchorKey] → 잔액·시각) + 그 뒤의 드나듦.
      * 드나듦은 알림 없이 나간 돈 찾기(D-31)의 흐름([Gaps.collects])에 기록하지 않은 카드값 출금([bills])을 더한 것입니다.
      * 같은 금융그룹 카드사의 결제는 체크카드인 것만: 알림 원문이나 이 폰에 남긴 것([checkCards])으로, 또는 체크카드 계좌의 결제로 압니다.
+     *
+     * 알림에 보인 끝자리가 둘 이상인 은행은 끝자리마다 통장을 나눕니다(2026-12-05, [Gaps.tailGroups] — "966"과 "66"처럼 한쪽이 다른 쪽의 끝이면 같은 통장). 그 은행의 끝자리 모르는 것
+     * (체크카드 결제, 끝자리를 남기기 전의 기록)은 어느 통장인지 몰라 은행 이름 통장에 따로 모으고 잔액은 모름으로 둡니다. 그래서 나눈
+     * 통장의 잔액에는 체크카드 결제가 빠지고, 그 통장의 다음 잔액 알림에서 맞춰집니다.
      */
     fun privateBanks(s: LedgerState, me: String, installId: String, anchors: Map<String, Pair<Long, Long>>, checkCards: Set<String>,
                      bills: List<Bill>): List<Private> {
         val checks = checkCards + s.txns.values.filter { s.account(it.accountId)?.type == AccountType.CHECK }.map { it.id }
-        val flows = (s.txns.values.filter { Gaps.collects(it, me, installId, checks) }.mapNotNull { t -> Gaps.bankOf(t.issuer)?.let { it to t } } +
-            bills.distinctBy { it.key }.map { it.bank to it.txn(me) })
-            .groupBy({ it.first }, { it.second })
-        return (anchors.keys + flows.keys).distinct().filter { Gaps.eligible(s, me, it) }.sorted().map { bank ->
-            val list = flows[bank].orEmpty().sortedByDescending { it.at }
-            val a = anchors[bank]
-            Private(bank, privateBalance(a?.first, a?.second, list), a?.second, list)
+        val flows = s.txns.values.filter { Gaps.collects(it, me, installId, checks) }.mapNotNull { t -> Gaps.bankOf(t.issuer)?.let { Triple(it, t.acct, t) } } +
+            bills.distinctBy { it.key }.map { Triple(it.bank, it.acct, it.txn(me)) }
+        val marks = anchors.map { (k, v) -> Triple(Gaps.anchorBank(k), Gaps.anchorTail(k), v) }
+        val groups = Gaps.tailGroups(flows.map { it.first to it.second } + marks.map { it.first to it.second })
+        val split = Gaps.splitBanks(groups)
+        val pots = flows.groupBy({ Gaps.pot(it.first, it.second, groups) }, { it.third })
+        val potMarks = HashMap<String, Pair<Long, Long>>()
+        for ((bank, tail, v) in marks) {
+            // 나눈 은행의 끝자리 모르는 잔액은 어느 통장의 잔액인지 몰라 쓰지 않습니다.
+            if (bank in split && Gaps.tailOf(bank, tail, groups) == null) continue
+            val pot = Gaps.pot(bank, tail, groups)
+            if ((potMarks[pot]?.second ?: Long.MIN_VALUE) < v.second) potMarks[pot] = v
+        }
+        return (potMarks.keys + pots.keys).distinct().filter { Gaps.eligible(s, me, Gaps.bankOfPot(it)) }.sorted().map { pot ->
+            val list = pots[pot].orEmpty().sortedByDescending { it.at }
+            val a = potMarks[pot]
+            Private(pot, privateBalance(a?.first, a?.second, list), a?.second, list)
         }
     }
 }
