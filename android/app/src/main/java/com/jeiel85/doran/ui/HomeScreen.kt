@@ -109,6 +109,10 @@ fun HomeScreen(nav: Nav) {
     val goals = s.goals.values.filter { !it.done }.sortedBy { it.order }.take(3)
     val me = s.member(id.myMemberId)
     val allowanceFirst = me != null && me.sharesPicked && me.allowance > 0
+    // 용돈이 맨 위인 폰의 내 통장 한 줄(D-46). 숨긴 통장은 넣지 않습니다. 알림 원문을 읽으니 IO에서.
+    val mineBanks by androidx.compose.runtime.produceState(emptyList<MineBank>(), tick, s.version, allowanceFirst) {
+        value = if (allowanceFirst) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.jeiel85.doran.ui.mineBanks().filter { !it.hidden } } else emptyList()
+    }
     var showFamily by rememberSaveable { mutableStateOf(false) }
 
     if (!id.inHousehold) {
@@ -169,6 +173,23 @@ fun HomeScreen(nav: Nav) {
                 val ap = remember(s.version, today, me.id) { Stats.allowancePeriod(s, me.id, today) }
                 val mine = remember(s.version, ap) { Stats.allowanceSpent(s, me.id, ap) }
                 AllowanceHero(me.allowance, mine, ap, today, onClick = { nav.go(Route.Allowance) })
+            }
+            // 내 통장(나만 보는 통장, D-46): 용돈 카드 아래 한 줄로 합계만. 누르면 자산 탭에서 통장마다 봅니다.
+            if (mineBanks.isNotEmpty()) item {
+                Spacer(Modifier.height(12.dp))
+                val known = mineBanks.filter { it.p.balance != null }
+                SoftCard(onClick = { nav.tab = Tab.ASSETS }, padding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CatTile("bank", 36.dp, P.c.apricotSoft)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("내 통장 ${mineBanks.size}개 · 나만 봐요", style = MaterialTheme.typography.titleSmall, color = P.c.ink)
+                            Text(mineBanks.take(3).joinToString(" · ") { it.name }, style = MaterialTheme.typography.bodySmall, color = P.c.inkSoft, maxLines = 1)
+                        }
+                        Text(if (known.isEmpty()) "잔액 모름" else Fmt.won(known.sumOf { it.p.balance ?: 0L }),
+                            style = MaterialTheme.typography.titleSmall.merge(Money), color = if (known.isEmpty()) P.c.inkSoft else P.c.ink)
+                    }
+                }
             }
             item {
                 Spacer(Modifier.height(12.dp))

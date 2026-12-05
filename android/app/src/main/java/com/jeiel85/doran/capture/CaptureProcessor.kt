@@ -364,11 +364,11 @@ class CaptureProcessor(
         if (existing == null) twin()?.let { return Outcome("가족 폰이 이미 기록함", it.id) }
         val account = existing ?: newAccount(s, p, me)
 
-        withBalance(account, p.balance, at).takeIf { it != account }?.let { ledger.saveAccount(it) }
+        withBalance(account, p.balance, at).takeIf { it != account }?.let { rememberAnchor(account, it); ledger.saveAccount(it) }
         // 체크카드 알림의 '잔액'은 돈이 나가는 통장의 잔액이라, 그 통장을 이었으면 그 통장을 맞춥니다(D-33). 카드에는 적지 않습니다(D-29).
         // 잔액을 따로 세는 예전 체크카드(D-29)는 위에서 그 카드에 적었으니 통장에는 또 적지 않습니다(#77 리뷰).
         if (account.type == AccountType.CHECK && !com.jeiel85.doran.logic.Stats.keepsBalance(account)) account.payFromId?.let { ledger.value.accounts[it] }?.let { bank ->
-            withBalance(bank, p.balance, at).takeIf { it != bank }?.let { ledger.saveAccount(it) }
+            withBalance(bank, p.balance, at).takeIf { it != bank }?.let { rememberAnchor(bank, it); ledger.saveAccount(it) }
         }
         // 카드만 공유하고 은행은 범위 밖이면, 공유로 기록되는 체크카드 알림의 잔액이 그 나만 보는 통장의 잔액입니다(#77 리뷰).
         notePrivateBalance(p, at)
@@ -744,12 +744,93 @@ class CaptureProcessor(
         // 이 사람이 공유하는 은행은 가계부 계좌가 잔액을 맡습니다.
         val me = identity.value.myMemberId ?: return
         if (!Gaps.eligible(ledger.value, me, bank)) return
-        val all = privateAnchors().toMutableMap()
         // 통장마다(끝자리를 알면 끝자리까지) 기억합니다: 같은 은행 두 통장의 잔액이 서로 덮어쓰지 않게(2026-12-05).
-        val key = Gaps.anchorKey(bank, p.acct.takeIf { !p.isCard })
-        if ((all[key]?.second ?: Long.MIN_VALUE) > at) return
-        all[key] = balance to at
-        db.setKv(PRIVATE_BALANCES_KEY, JSONObject().apply { all.forEach { (k, v) -> put(k, JSONObject().put("b", v.first).put("at", v.second)) } }.toString())
+        writePrivateAnchor(Gaps.anchorKey(bank, p.acct.takeIf { !p.isCard }), balance, at)
+    }
+
+    /**
+     * 나만 보는 통장의 잔액 기억 하나를 덮어씁니다(더 늦은 것만). 잔액이 달라지면 그 전 기억을 함께 남겨 두어 맞춤이 기록과 얼마나
+     * 달랐는지([com.jeiel85.doran.logic.Banks.fix], D-46) 셀 수 있게 합니다. 같은 잔액이 다시 오면(같은 거래를 문자와 앱이 함께 알림) 그 전 기억은 그대로 둡니다.
+     */
+    @Synchronized
+    private fun writePrivateAnchor(key: String, balance: Long, at: Long) {
+        val o = db.kv(PRIVATE_BALANCES_KEY)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
+        val cur = o.optJSONObject(key)
+        if (cur != null && cur.optLong("at") > at) return
+        val next = JSONObject().put("b", balance).put("at", at)
+        if (cur != null) {
+            if (cur.optLong("b") != balance) next.put("pb", cur.optLong("b")).put("pat", cur.optLong("at"))
+            else if (cur.has("pb")) next.put("pb", cur.optLong("pb")).put("pat", cur.optLong("pat"))
+        }
+        o.put(key, next)
+        db.setKv(PRIVATE_BALANCES_KEY, o.toString())
+    }
+
+    /**
+     * 나만 보는 통장의 지금 잔액을 사람이 적습니다(D-46 — 알림이 없는 통장을 손으로 더하거나 잔액을 고칠 때). 은행 알림의 잔액과 같은
+     * 기억이라 다음 잔액 알림이 오면 그것으로 덮어씁니다(마지막 것이 맞음).
+     */
+    fun setPrivateBalance(bank: String, tail: String?, balance: Long, at: Long = System.currentTimeMillis()) {
+        writePrivateAnchor(Gaps.anchorKey(bank, tail), balance, at)
+    }
+
+    /** 나만 보는 통장의 이름·아이콘·색·숨기기(D-46, 이 폰에만). */
+    fun privateLooks(): Map<String, com.jeiel85.doran.logic.Banks.Look> = com.jeiel85.doran.logic.Banks.Look.all(db.kv(PRIVATE_LOOKS_KEY))
+
+    @Synchronized
+    fun savePrivateLook(key: String, look: com.jeiel85.doran.logic.Banks.Look?) {
+        val all = LinkedHashMap(privateLooks())
+        if (look == null) all.remove(key) else all[key] = look
+        db.setKv(PRIVATE_LOOKS_KEY, com.jeiel85.doran.logic.Banks.Look.json(all))
+    }
+
+    /**
+     * 가계부 통장의 잔액 기준점을 바꾸기 전 기준점을 이 폰에 남깁니다(D-46): 통장 화면이 "알림 잔액으로 맞춤 ±N원"을 보여 주려고.
+     * 같은 잔액으로 시각만 바뀌면 그 전 것을 그대로 둡니다. 계좌는 가족과 나누지만 이 기억은 그 맞춤을 한 이 폰에만 있습니다.
+     */
+    @Synchronized
+    fun rememberAnchor(old: Account, new: Account) {
+        val b = old.anchor ?: return
+        val at = old.anchorAt ?: return
+        if (new.anchorAt == null || new.anchorAt == at || new.anchor == b) return
+        val o = db.kv(ANCHOR_PREVS_KEY)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
+        o.put(old.id, JSONObject().put("b", b).put("at", at))
+        db.setKv(ANCHOR_PREVS_KEY, o.toString())
+    }
+
+    /**
+     * 백업(D-46)에 넣을 나만 보는 통장의 이 폰 기억: 이름·아이콘([PRIVATE_LOOKS_KEY])과 잔액 기억([PRIVATE_BALANCES_KEY]). 손으로 더한
+     * 통장은 알림이 없어 잔액 기억이 곧 그 통장이라 함께 넣습니다. 백업 파일은 비밀번호로 잠기고, 가족에게 가지 않습니다.
+     */
+    fun exportPrivate(): JSONObject = JSONObject()
+        .put("looks", db.kv(PRIVATE_LOOKS_KEY)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject())
+        .put("balances", db.kv(PRIVATE_BALANCES_KEY)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject())
+
+    /** 복원: 이 폰에 없는 열쇠만 더하고, 잔액 기억은 더 늦은 것을 남깁니다. */
+    @Synchronized
+    fun importPrivate(o: JSONObject) {
+        o.optJSONObject("looks")?.let { src ->
+            val all = LinkedHashMap(privateLooks())
+            for (k in src.keys()) if (k !in all) src.optJSONObject(k)?.let { all[k] = com.jeiel85.doran.logic.Banks.Look.from(it) }
+            db.setKv(PRIVATE_LOOKS_KEY, com.jeiel85.doran.logic.Banks.Look.json(all))
+        }
+        o.optJSONObject("balances")?.let { src ->
+            val cur = db.kv(PRIVATE_BALANCES_KEY)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
+            for (k in src.keys()) {
+                val v = src.optJSONObject(k) ?: continue
+                if ((cur.optJSONObject(k)?.optLong("at") ?: Long.MIN_VALUE) < v.optLong("at")) cur.put(k, v)
+            }
+            db.setKv(PRIVATE_BALANCES_KEY, cur.toString())
+        }
+    }
+
+    /** 가계부 통장 [a]의 마지막 잔액 맞춤이 기록과 달랐던 만큼([rememberAnchor]). 이 폰이 맞춘 게 아니면 null. */
+    fun accountFix(a: Account): Long? {
+        val o = db.kv(ANCHOR_PREVS_KEY)?.let { runCatching { JSONObject(it) }.getOrNull() }?.optJSONObject(a.id) ?: return null
+        val s = ledger.value
+        return com.jeiel85.doran.logic.Banks.fix(a.anchor?.let { b -> a.anchorAt?.let { b to it } }, o.optLong("b") to o.optLong("at")) { (b, at) ->
+            com.jeiel85.doran.logic.Stats.balance(s, a.copy(anchor = b, anchorAt = at))
+        }
     }
 
     /** 나만 보는 통장 계산에 남겨 둔 체크카드 결제·카드값 출금(D-33, [com.jeiel85.doran.logic.Banks.Kept])을 고쳐 저장합니다. */
@@ -762,6 +843,12 @@ class CaptureProcessor(
     private fun privateAnchors(): Map<String, Pair<Long, Long>> =
         db.kv(PRIVATE_BALANCES_KEY)?.let { runCatching { JSONObject(it) }.getOrNull() }?.let { o ->
             o.keys().asSequence().mapNotNull { k -> o.optJSONObject(k)?.let { v -> k to (v.optLong("b") to v.optLong("at")) } }.toMap()
+        } ?: emptyMap()
+
+    /** [writePrivateAnchor]가 남긴 그 전 잔액 기억(열쇠 → 잔액·시각). */
+    private fun privatePrevs(): Map<String, Pair<Long, Long>> =
+        db.kv(PRIVATE_BALANCES_KEY)?.let { runCatching { JSONObject(it) }.getOrNull() }?.let { o ->
+            o.keys().asSequence().mapNotNull { k -> o.optJSONObject(k)?.takeIf { it.has("pb") }?.let { v -> k to (v.optLong("pb") to v.optLong("pat")) } }.toMap()
         } ?: emptyMap()
 
     /**
@@ -793,7 +880,7 @@ class CaptureProcessor(
                 bills += com.jeiel85.doran.logic.Banks.Bill(bank, at, p.amount, to, p.acct)
             }
         }
-        return com.jeiel85.doran.logic.Banks.privateBanks(s, me, identity.installId, anchors, checkCards, bills)
+        return com.jeiel85.doran.logic.Banks.privateBanks(s, me, identity.installId, anchors, checkCards, bills, privatePrevs())
     }
 
     /** 답한 빈틈: 열쇠 → 남긴 거래 id(지우면 다시 물음) 또는 [DISMISSED]. 이 폰에만, 최근 300건. */
@@ -985,6 +1072,10 @@ class CaptureProcessor(
         private const val PRIVATE_BALANCES_KEY = "private.balances"
         /** 나만 보는 통장 계산에 남겨 둔 체크카드 결제·카드값 출금(D-33, `Banks.Kept`). */
         private const val PRIVATE_KEPT_KEY = "private.kept"
+        /** 나만 보는 통장의 이름·아이콘·색·숨기기(D-46, `Banks.Look`, 열쇠는 `Gaps.anchorKey`). 백업에 들어갑니다. */
+        const val PRIVATE_LOOKS_KEY = "private.looks"
+        /** 가계부 통장의 바로 전 잔액 기준점(계좌 id → {b, at}, D-46). */
+        private const val ANCHOR_PREVS_KEY = "anchor.prevs"
         /** [parsedRow] 기억 개수: 30일 원문보다 넉넉하게. */
         private const val PARSED_ROWS_MAX = 4_000
         private const val DISMISSED = "-"

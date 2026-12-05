@@ -55,6 +55,8 @@ data class Settings(
     val monthStartDay: Int = 0,
     /** 알림창에 늘 떠 있는 한 줄(오늘 지출 · 남은 예산 · 쓰기, 비주얼 가계부). 기본은 꺼 둡니다. */
     val statusLine: Boolean = false,
+    /** 자산 화면의 순자산에 나만 보는 통장 잔액도 더해 보기(D-46, 이 폰에만). 가족 화면의 숫자와 달라지므로 기본은 끔. */
+    val assetsWithMine: Boolean = false,
 )
 
 class LocalSettings(context: Context) {
@@ -81,6 +83,7 @@ class LocalSettings(context: Context) {
         // 101~128: 그 날짜가 쉬는 날이면 앞 영업일부터(D-40, Stats.period)
         monthStartDay = prefs.getInt("monthStartDay", 0).takeIf { it in 1..28 || it in 101..128 } ?: 0,
         statusLine = prefs.getBoolean("statusLine", false),
+        assetsWithMine = prefs.getBoolean("assetsWithMine", false),
     )
 
     fun update(f: (Settings) -> Settings) {
@@ -94,6 +97,7 @@ class LocalSettings(context: Context) {
             .putLong("lastBackupAt", s.lastBackupAt).putBoolean("showSenders", s.showSenders)
             .putString("aiProvider", s.aiProvider).putString("aiModel", s.aiModel)
             .putInt("monthStartDay", s.monthStartDay).putBoolean("statusLine", s.statusLine)
+            .putBoolean("assetsWithMine", s.assetsWithMine)
             .apply()
         _state.value = s
     }
