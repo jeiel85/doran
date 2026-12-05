@@ -755,7 +755,7 @@ class CaptureProcessor(
     /** 나만 보는 통장 계산에 남겨 둔 체크카드 결제·카드값 출금(D-33, [com.jeiel85.doran.logic.Banks.Kept])을 고쳐 저장합니다. */
     @Synchronized
     private fun keepPrivate(f: (com.jeiel85.doran.logic.Banks.Kept) -> com.jeiel85.doran.logic.Banks.Kept) {
-        val next = f(com.jeiel85.doran.logic.Banks.Kept.from(db.kv(PRIVATE_KEPT_KEY))).pruned(Gaps.latestByBank(privateAnchors()))
+        val next = f(com.jeiel85.doran.logic.Banks.Kept.from(db.kv(PRIVATE_KEPT_KEY))).pruned(Gaps.pruneMarks(privateAnchors()))
         db.setKv(PRIVATE_KEPT_KEY, next.json())
     }
 

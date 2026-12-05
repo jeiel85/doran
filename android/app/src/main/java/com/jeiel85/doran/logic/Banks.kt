@@ -204,7 +204,7 @@ object Banks {
      * 드나듦은 알림 없이 나간 돈 찾기(D-31)의 흐름([Gaps.collects])에 기록하지 않은 카드값 출금([bills])을 더한 것입니다.
      * 같은 금융그룹 카드사의 결제는 체크카드인 것만: 알림 원문이나 이 폰에 남긴 것([checkCards])으로, 또는 체크카드 계좌의 결제로 압니다.
      *
-     * 알림에 보인 끝자리가 둘 이상인 은행은 끝자리마다 통장을 나눕니다(2026-12-05, [Gaps.splitBanks]). 그 은행의 끝자리 모르는 것
+     * 알림에 보인 끝자리가 둘 이상인 은행은 끝자리마다 통장을 나눕니다(2026-12-05, [Gaps.tailGroups] — "966"과 "66"처럼 한쪽이 다른 쪽의 끝이면 같은 통장). 그 은행의 끝자리 모르는 것
      * (체크카드 결제, 끝자리를 남기기 전의 기록)은 어느 통장인지 몰라 은행 이름 통장에 따로 모으고 잔액은 모름으로 둡니다. 그래서 나눈
      * 통장의 잔액에는 체크카드 결제가 빠지고, 그 통장의 다음 잔액 알림에서 맞춰집니다.
      */
@@ -214,13 +214,14 @@ object Banks {
         val flows = s.txns.values.filter { Gaps.collects(it, me, installId, checks) }.mapNotNull { t -> Gaps.bankOf(t.issuer)?.let { Triple(it, t.acct, t) } } +
             bills.distinctBy { it.key }.map { Triple(it.bank, it.acct, it.txn(me)) }
         val marks = anchors.map { (k, v) -> Triple(Gaps.anchorBank(k), Gaps.anchorTail(k), v) }
-        val split = Gaps.splitBanks(flows.map { it.first to it.second } + marks.map { it.first to it.second })
-        val pots = flows.groupBy({ Gaps.pot(it.first, it.second, split) }, { it.third })
+        val groups = Gaps.tailGroups(flows.map { it.first to it.second } + marks.map { it.first to it.second })
+        val split = Gaps.splitBanks(groups)
+        val pots = flows.groupBy({ Gaps.pot(it.first, it.second, groups) }, { it.third })
         val potMarks = HashMap<String, Pair<Long, Long>>()
         for ((bank, tail, v) in marks) {
             // 나눈 은행의 끝자리 모르는 잔액은 어느 통장의 잔액인지 몰라 쓰지 않습니다.
-            if (bank in split && Gaps.tailKey(tail) == null) continue
-            val pot = Gaps.pot(bank, tail, split)
+            if (bank in split && Gaps.tailOf(bank, tail, groups) == null) continue
+            val pot = Gaps.pot(bank, tail, groups)
             if ((potMarks[pot]?.second ?: Long.MIN_VALUE) < v.second) potMarks[pot] = v
         }
         return (potMarks.keys + pots.keys).distinct().filter { Gaps.eligible(s, me, Gaps.bankOfPot(it)) }.sorted().map { pot ->

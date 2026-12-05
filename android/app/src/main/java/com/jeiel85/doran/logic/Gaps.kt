@@ -62,7 +62,7 @@ object Gaps {
 
     /**
      * 빈틈: [bank] 통장에서 [fromAt] 뒤 [toAt]까지 알림 없이 [amount]원이 나감. [toKey]: 빈틈을 알려 준 칸.
-     * [tail]: 같은 은행 통장을 끝자리로 나눈 경우 그 통장의 끝자리([tailKey]), 아니면 null.
+     * [tail]: 같은 은행 통장을 끝자리로 나눈 경우 그 통장의 대표 끝자리([tailOf]), 아니면 null.
      */
     data class Gap(val bank: String, val amount: Long, val fromAt: Long, val toAt: Long, val toKey: String, val tail: String? = null) {
         /** 통장 이름(화면): 나눈 통장이면 "KB국민은행 ···886". */
@@ -75,15 +75,41 @@ object Gaps {
     // 나만 보는 통장은 계좌를 만들지 않아(D-19) 은행 하나로 묶였는데, 같은 은행에 통장이 둘이면(KB 966·886) 두 통장의 잔액 알림이
     // 번갈아 덮어써 잔액이 틀리고 빈틈도 잘못 찾았습니다. 알림에 보인 끝자리([Txn.acct])가 둘 이상인 은행만 끝자리로 나눕니다.
 
-    /** 끝자리를 맞춰 보는 열쇠: 뒤 세 자리(앱 푸시와 문자가 가리는 자리가 달라도 같은 통장이 같게). 두 자리보다 짧으면 null. */
-    fun tailKey(acct: String?): String? = acct?.filter(Char::isDigit)?.takeLast(3)?.takeIf { it.length >= 2 }
+    /** 알림에 보인 끝자리의 숫자(두 자리보다 짧으면 null). 저장·비교는 이 숫자로, 같은 통장인지는 [Banks.tailMatch]로 봅니다. */
+    fun digits(acct: String?): String? = acct?.filter(Char::isDigit)?.takeIf { it.length >= 2 }
 
-    /** 끝자리를 둘 이상 본 은행. [seen]: (은행, 끝자리) — 끝자리 모름은 null. */
-    fun splitBanks(seen: Collection<Pair<String, String?>>): Set<String> =
-        seen.mapNotNull { (b, a) -> tailKey(a)?.let { b to it } }.distinct().groupBy { it.first }.filterValues { it.size >= 2 }.keys
+    /**
+     * 은행마다 본 끝자리를 같은 통장끼리 묶은 것: 앱 푸시는 "966", 문자는 "66"처럼 가리는 자리가 달라도 한쪽이 다른 쪽의 끝이면
+     * 같은 통장이라([Banks.tailMatch]) 한 묶음이고, 이어지는 것도 한 묶음입니다(#123 리뷰).
+     * [seen]: (은행, 끝자리) — 끝자리 모름은 null.
+     */
+    fun tailGroups(seen: Collection<Pair<String, String?>>): Map<String, List<String>> =
+        seen.mapNotNull { (b, a) -> digits(a)?.let { b to it } }.distinct().groupBy({ it.first }, { it.second })
+            .mapValues { (_, tails) -> cluster(tails) }
 
-    /** 통장 이름: 나눈 은행([split])의 끝자리를 아는 것만 "은행 ···끝자리", 나머지는 은행 이름. */
-    fun pot(bank: String, acct: String?, split: Set<String>): String = potName(bank, tailKey(acct)?.takeIf { bank in split })
+    private fun cluster(tails: List<String>): List<String> {
+        val groups = ArrayList<Set<String>>()
+        for (t in tails.sorted()) {
+            val hit = groups.filter { g -> g.any { Banks.tailMatch(it, t) } }
+            groups.removeAll(hit)
+            groups += hit.flatMapTo(mutableSetOf(t)) { it }
+        }
+        // 대표(통장 이름에 보일 끝자리): 세 자리 이상 중 가장 짧은 것("123886"과 "886"이면 886), 없으면 가장 긴 것.
+        return groups.map { g -> g.filter { it.length >= 3 }.minWithOrNull(compareBy<String>({ it.length }, { it })) ?: g.max() }.sorted()
+    }
+
+    /** 통장을 둘 이상 본 은행. */
+    fun splitBanks(groups: Map<String, List<String>>): Set<String> = groups.filterValues { it.size >= 2 }.keys
+
+    /** 끝자리 [acct]가 속한 통장의 대표 끝자리: 통장을 나눈 은행이고 끝자리를 알 때만, 아니면 null. */
+    fun tailOf(bank: String, acct: String?, groups: Map<String, List<String>>): String? {
+        val list = groups[bank]?.takeIf { it.size >= 2 } ?: return null
+        val d = digits(acct) ?: return null
+        return list.firstOrNull { Banks.tailMatch(it, d) }
+    }
+
+    /** 통장 이름: 나눈 은행의 끝자리를 아는 것만 "은행 ···끝자리", 나머지는 은행 이름. */
+    fun pot(bank: String, acct: String?, groups: Map<String, List<String>>): String = potName(bank, tailOf(bank, acct, groups))
 
     fun potName(bank: String, tail: String?): String = tail?.let { "$bank ···$it" } ?: bank
 
@@ -91,25 +117,36 @@ object Gaps {
     fun bankOfPot(pot: String): String = pot.substringBefore(" ···")
 
     /** 나만 보는 잔액 기억(kv)의 열쇠: 끝자리를 알면 "은행|끝자리", 모르면 은행(예전 열쇠와 같음). */
-    fun anchorKey(bank: String, acct: String?): String = tailKey(acct)?.let { "$bank|$it" } ?: bank
+    fun anchorKey(bank: String, acct: String?): String = digits(acct)?.let { "$bank|$it" } ?: bank
     fun anchorBank(key: String): String = key.substringBefore('|')
     fun anchorTail(key: String): String? = key.substringAfter('|', "").ifEmpty { null }
 
-    /** 은행마다 가장 늦은 잔액 기억(끝자리 구분 없이) — 남겨 둘 거래를 고르는 데([Banks.Kept.pruned]). */
-    fun latestByBank(anchors: Map<String, Pair<Long, Long>>): Map<String, Pair<Long, Long>> =
-        anchors.entries.groupBy({ anchorBank(it.key) }, { it.value }).mapValues { (_, v) -> v.maxBy { it.second } }
+    /**
+     * 남겨 둘 거래를 고르는 데([Banks.Kept.pruned]) 쓰는 은행마다의 잔액 기억. 통장을 나눈 은행은 통장마다 가장 늦은 잔액 기억 중
+     * **가장 이른 것**: 그보다 늦은 거래는 어느 통장의 잔액에 들어갈 수 있어 모두 남깁니다(#123 리뷰 — 은행 전체의 가장 늦은 것으로 고르면
+     * 잔액 알림이 뜸한 통장의 카드값 출금이 지워질 수 있었음). 나눈 은행의 끝자리 모르는 기억은 어느 통장 것인지 몰라 쓰지 않습니다.
+     * 나누지 않은 은행은 가장 늦은 것.
+     */
+    fun pruneMarks(anchors: Map<String, Pair<Long, Long>>): Map<String, Pair<Long, Long>> {
+        val groups = tailGroups(anchors.keys.map { anchorBank(it) to anchorTail(it) })
+        return anchors.entries.groupBy { anchorBank(it.key) }.mapValues { (bank, list) ->
+            if (bank !in splitBanks(groups)) return@mapValues list.maxBy { it.value.second }.value
+            list.mapNotNull { e -> tailOf(bank, anchorTail(e.key), groups)?.let { it to e.value } }
+                .groupBy({ it.first }, { it.second }).values.map { v -> v.maxBy { it.second } }.minBy { it.second }
+        }
+    }
 
     /**
-     * [bank] 통장의 칸([entries]: 끝자리, 칸)으로 빈틈을 찾습니다. 끝자리를 둘 이상 본 은행은 끝자리마다 따로 찾고, 끝자리를 모르는 칸
-     * (체크카드 결제처럼 계좌번호가 없는 알림)은 어느 통장의 돈인지 몰라 끝자리마다 '모르는 칸'으로 넣어 그 구간은 묻지 않습니다
+     * [bank] 통장의 칸([entries]: 끝자리, 칸)으로 빈틈을 찾습니다. 통장을 둘 이상 본 은행은 통장마다 따로 찾고, 끝자리를 모르는 칸
+     * (체크카드 결제처럼 계좌번호가 없는 알림)은 어느 통장의 돈인지 몰라 통장마다 '모르는 칸'으로 넣어 그 구간은 묻지 않습니다
      * (없는 빈틈을 묻는 것보다 하나 덜 묻는 쪽). 끝자리 모르는 칸끼리는 어느 통장 잔액인지 몰라 보지 않습니다.
      */
     fun findSplit(bank: String, entries: List<Pair<String?, Step>>): List<Gap> {
-        val tails = entries.mapNotNullTo(LinkedHashSet()) { tailKey(it.first) }
-        if (tails.size < 2) return find(bank, entries.map { it.second })
-        val loose = entries.filter { tailKey(it.first) == null }.map { it.second.copy(delta = null, balance = null) }
-        return tails.flatMap { tail ->
-            find(bank, entries.filter { tailKey(it.first) == tail }.map { it.second } + loose).map { it.copy(tail = tail) }
+        val groups = tailGroups(entries.map { bank to it.first })
+        if (bank !in splitBanks(groups)) return find(bank, entries.map { it.second })
+        val loose = entries.filter { tailOf(bank, it.first, groups) == null }.map { it.second.copy(delta = null, balance = null) }
+        return groups.getValue(bank).flatMap { tail ->
+            find(bank, entries.filter { tailOf(bank, it.first, groups) == tail }.map { it.second } + loose).map { it.copy(tail = tail) }
         }
     }
 
@@ -201,7 +238,7 @@ object Gaps {
             val t = base.copy(merchant = "알림 없이 나간 돈", categoryId = com.jeiel85.doran.capture.Categorizer.categorize(s, "", Kind.EXPENSE))
             Moves.fundFor(s, t)?.let { Moves.paidFrom(t, it) } ?: t
         } else {
-            val t = base.copy(kind = Kind.TRANSFER, move = Moves.USER, merchant = deposit?.let { d -> d.issuer?.let { to -> "${g.pot} → " + if (bankOf(to) == g.bank) potName(to, tailKey(d.acct)) else to } } ?: "알림 없이 옮긴 돈")
+            val t = base.copy(kind = Kind.TRANSFER, move = Moves.USER, merchant = deposit?.let { d -> d.issuer?.let { to -> "${g.pot} → " + if (bankOf(to) == g.bank) potName(to, digits(d.acct)) else to } } ?: "알림 없이 옮긴 돈")
             Moves.fundFor(s, t)?.let { Moves.pick(t, it) } ?: t
         }
     }
