@@ -263,4 +263,74 @@ class GapsTest {
         assertTrue(Moves.isMoved(judged))
         assertEquals("d", Moves.pairOf(judged))
     }
+
+    // --- 같은 은행 두 통장 (2026-12-05) -------------------------------------------------------------------
+
+    @Test fun twoAccountsOfTheSameBankAreCheckedApart() {
+        val kb = "KB국민은행"
+        // 966: 100,000 → 5,000 출금 → 95,000 / 886: 40,000 → 입금 23,000 → 63,000. 한 통장으로 보면 없는 빈틈이 생김.
+        val entries = listOf(
+            "966" to Step("a0", at(0), 0, -1_000, balance = 100_000),
+            "886" to Step("b0", at(1), 0, +1_000, balance = 40_000),
+            "966" to Step("a1", at(10), 0, -5_000, balance = 95_000),
+            "886" to Step("b1", at(11), 0, +23_000, balance = 63_000),
+        )
+        assertTrue(Gaps.findSplit(kb, entries).isEmpty())
+        assertTrue(Gaps.find(kb, entries.map { it.second }).isNotEmpty()) // 나누지 않으면 틀린 빈틈
+        // 966에서 알림 없이 30,000이 나가면 그 통장의 빈틈으로
+        val gap = Gaps.findSplit(kb, entries + ("966" to Step("a2", at(20), 0, -1_000, balance = 64_000))).single()
+        assertEquals(30_000L, gap.amount)
+        assertEquals("966", gap.tail)
+        assertEquals("$kb ···966", gap.pot)
+        assertEquals("$kb ···966|a2", gap.key)
+    }
+
+    @Test fun anUntailedPaymentOfASplitBankSilencesItsInterval() {
+        // 끝자리 없는 체크카드 결제는 어느 통장 돈인지 몰라, 그 구간의 빈틈은 묻지 않습니다.
+        val kb = "KB국민은행"
+        val entries = listOf(
+            "966" to Step("a0", at(0), 0, -1_000, balance = 100_000),
+            "886" to Step("b0", at(1), 0, +1_000, balance = 40_000),
+            null to Step("c1", at(5), 0, -30_000, balance = 70_000),
+            "966" to Step("a1", at(10), 0, -1_000, balance = 69_000),
+        )
+        assertTrue(Gaps.findSplit(kb, entries).isEmpty())
+        // 나누지 않은 은행(끝자리 하나뿐)은 예전처럼 은행 하나로, 열쇠도 예전 그대로
+        val one = Gaps.findSplit(toss, listOf("111" to Step("t0", at(0), 0, -1_000, balance = 100_000), null to Step("t1", at(5), 0, -1_000, balance = 50_000))).single()
+        assertNull(one.tail)
+        assertEquals("$toss|t1", one.key)
+    }
+
+    @Test fun aShorterTailOfTheSameAccountDoesNotSplitIt() {
+        // 앱 푸시는 "966", 문자는 "66"으로 가려도 같은 통장(#123 리뷰): 나누지 않고, 하나뿐이니 은행 하나로.
+        val kb = "KB국민은행"
+        assertEquals(mapOf(kb to listOf("966")), Gaps.tailGroups(listOf(kb to "966", kb to "66", kb to null)))
+        val entries = listOf(
+            "966" to Step("a0", at(0), 0, -1_000, balance = 100_000),
+            "66" to Step("a1", at(10), 0, -5_000, balance = 95_000),
+        )
+        assertTrue(Gaps.findSplit(kb, entries).isEmpty())
+        // 다른 통장이 하나 더 있으면 "66"은 966 통장으로
+        val g = Gaps.tailGroups(listOf(kb to "966", kb to "66", kb to "886"))
+        assertEquals(listOf("886", "966"), g[kb])
+        assertEquals("$kb ···966", Gaps.pot(kb, "66", g))
+        assertEquals("$kb ···886", Gaps.pot(kb, "123-**-886", g))
+        assertEquals(kb, Gaps.pot(kb, null, g))
+    }
+
+    @Test fun keptFlowsFollowTheOldestAccountBalanceOfASplitBank() {
+        // 통장을 나눈 은행은 통장마다 가장 늦은 잔액 기억 중 가장 이른 것까지 남겨야(#123 리뷰), 잔액 알림이 뜸한 통장의 흐름이 안 지워짐.
+        val kb = "KB국민은행"
+        val marks = mapOf(
+            kb to (1L to at(100)), // 나누기 전 기억: 어느 통장인지 몰라 안 씀
+            Gaps.anchorKey(kb, "966") to (2L to at(10)),
+            Gaps.anchorKey(kb, "66") to (3L to at(50)), // 966과 같은 통장의 더 늦은 기억
+            Gaps.anchorKey(kb, "886") to (4L to at(30)),
+            Gaps.anchorKey(toss, "111") to (5L to at(5)),
+            toss to (6L to at(7)),
+        )
+        val p = Gaps.pruneMarks(marks)
+        assertEquals(4L to at(30), p[kb])
+        assertEquals(6L to at(7), p[toss]) // 나누지 않은 은행은 가장 늦은 것
+    }
 }
