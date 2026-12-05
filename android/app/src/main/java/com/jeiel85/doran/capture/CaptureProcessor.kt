@@ -460,7 +460,7 @@ class CaptureProcessor(
         // 내 계좌에서 내 카드값이 나가는 것은 지출이 아니라 이체라, 계좌 없이 남기면 같은 돈을 두 번 센 셈이 됩니다.
         // 통장에서는 나간 돈이라 나만 보는 통장 계산에 쓰려고 이 폰에 남깁니다(D-33).
         p.cardPaymentTo?.let { to ->
-            Gaps.bankOf(p.issuer)?.let { bank -> keepPrivate { it.copy(bills = it.bills + com.jeiel85.doran.logic.Banks.Bill(bank, at, p.amount, to)) } }
+            Gaps.bankOf(p.issuer)?.let { bank -> keepPrivate { it.copy(bills = it.bills + com.jeiel85.doran.logic.Banks.Bill(bank, at, p.amount, to, p.acct)) } }
             return Outcome(CARD_BILL_RESULT, null)
         }
         val isCancel = p.type == Parsed.Type.CANCEL
@@ -472,7 +472,7 @@ class CaptureProcessor(
             // 먼저 온 같은 출금 알림이 옮긴 돈(이체)으로 기록됐어도 같은 출금입니다(앱 푸시와 문자가 함께 오는 경우).
             val sameKind = it.kind == kind || bankOut && com.jeiel85.doran.logic.Moves.isMoved(it)
             it.amount == p.amount && (sameKind && (it.cancelOf != null) == isCancel || isCancel && orphanCancel(it)) && abs(it.at - at) <= sameMinutes && it.source.captured &&
-                !anotherNotice(it.id, route)
+                !anotherNotice(it.id, route) && !com.jeiel85.doran.logic.Banks.otherAccount(it.acct, p.acct)
         }?.let { return Outcome("이미 기록됨(중복 알림)", it.id) }
         if (isCancel) {
             SamePayment.unpairedAppCancel(ledger.value, mine, p.amount, at, p.merchant, ::cardPaired)?.let { return Outcome("이미 기록됨(간편결제 알림의 같은 취소)", it.id) }
@@ -482,7 +482,7 @@ class CaptureProcessor(
             id = newId(), kind = kind, amount = p.amount, at = at, accountId = null, merchant = p.merchant.orEmpty(),
             memberId = me, source = source, installment = p.installment, cumulative = p.cumulative, issuer = p.issuer,
             cardLabel = p.cardLabel, foreign = p.foreign, needsReview = p.amount == 0L,
-            private = true, createdBy = identity.installId, createdAt = System.currentTimeMillis(),
+            private = true, createdBy = identity.installId, createdAt = System.currentTimeMillis(), acct = p.acct,
         )
         val txn = if (isCancel) {
             val original = pickOriginal(ledger.value, mine.asSequence(), p, at)
@@ -528,6 +528,27 @@ class CaptureProcessor(
                 noteMove(next)
             }
         }
+    }
+
+    /**
+     * 끝자리([Txn.acct])를 남기기 전에 이 폰이 기록한 은행 거래에 알림 원문(30일)의 끝자리를 채우고, 채운 입금으로 내 은행 출금을 다시
+     * 판정합니다. 같은 은행 두 통장끼리 옮긴 돈(2026-12-05)이 업데이트 전에 '쓴 돈'으로 잡혔어도 바로잡히게 합니다. 하루 한 번.
+     */
+    @Synchronized
+    fun fillAccountTails(now: Long = System.currentTimeMillis()) {
+        val filled = ArrayList<Txn>()
+        for (row in db.doneCapturesSince(now - 30L * 86_400_000)) {
+            val t = row.txnId?.let { ledger.value.txns[it] } ?: continue
+            if (t.acct != null || t.createdBy != identity.installId || !t.source.captured) continue
+            val p = parsedRow(row) ?: continue
+            val acct = p.acct?.takeIf { !p.isCard && Gaps.bankOf(p.issuer) != null && Gaps.bankOf(t.issuer) == Gaps.bankOf(p.issuer) } ?: continue
+            val next = t.copy(acct = acct)
+            ledger.saveTxn(next, auto = true)
+            filled += next
+        }
+        // 출금과 입금이 한 번에 채워지면 바뀐 출금 자체는 다시 판정 대상이 아니라서(금액·시각은 그대로), 채운 입금 쪽에서 다시 봅니다.
+        val deposits = filled.mapNotNull { ledger.value.txns[it.id] }.filter(Moves::isDeposit)
+        if (deposits.isNotEmpty()) rejudgeMoves(deposits.map { null to it })
     }
 
     /** 장부가 바뀐 뒤(가족 폰의 출금이 늦게 동기화된 경우 포함) 내 나만 보는 입금의 가족 돈 표시를 고칩니다(D-28). */
@@ -660,7 +681,7 @@ class CaptureProcessor(
         val s = ledger.value
         val balances = HashMap<String, Long>()
         val checkCards = HashSet<String>()
-        val bills = ArrayList<Pair<String, Gaps.Step>>()
+        val bills = ArrayList<Triple<String, String?, Gaps.Step>>()
         for (row in db.doneCapturesSince(since)) {
             val p = parsedRow(row) ?: continue
             val bank = Gaps.bankOf(p.issuer) ?: continue
@@ -671,17 +692,18 @@ class CaptureProcessor(
                 val t = s.txns[id] ?: continue
                 if (p.balance != null && Gaps.bankOf(t.issuer) == bank) balances[id] = p.balance
             } else if (row.result.startsWith(CARD_BILL_RESULT) && p.cardPaymentTo != null) {
-                bills += bank to Gaps.Step("row:${row.id}", txnAt(p, row.at), row.at, -p.amount, p.balance)
+                bills += Triple(bank, p.acct, Gaps.Step("row:${row.id}", txnAt(p, row.at), row.at, -p.amount, p.balance))
             }
         }
         // 범위 밖 은행만 보되, 그 통장의 돈은 공유 범위와 관계없이 모읍니다: 같은 금융그룹의 체크카드는 공유할 수 있어서(#72 리뷰).
         // 신용카드 결제·취소는 통장 흐름이 아니라 빼고, 같은 금융그룹 카드사는 체크카드 알림으로 기록된 것만 넣습니다(#72 리뷰).
         val steps = s.txns.values.filter { it.at >= since && Gaps.collects(it, me, identity.installId, checkCards) }
             .mapNotNull { t ->
-                Gaps.bankOf(t.issuer)?.takeIf { Gaps.eligible(s, me, it) }?.let { it to Gaps.Step(t.id, t.at, t.createdAt, Gaps.delta(t), balances[t.id]) }
+                Gaps.bankOf(t.issuer)?.takeIf { Gaps.eligible(s, me, it) }?.let { Triple(it, t.acct, Gaps.Step(t.id, t.at, t.createdAt, Gaps.delta(t), balances[t.id])) }
             } + bills.filter { Gaps.eligible(s, me, it.first) }
         val handled = handledGaps()
-        return steps.groupBy({ it.first }, { it.second }).flatMap { (bank, st) -> Gaps.find(bank, st) }
+        // 같은 은행 통장이 둘 이상이면 끝자리마다 따로 봅니다(2026-12-05, Gaps.findSplit).
+        return steps.groupBy({ it.first }, { it.second to it.third }).flatMap { (bank, st) -> Gaps.findSplit(bank, st) }
             .filter { g -> now - g.toAt >= Gaps.SETTLE && handled[g.key]?.let { it == DISMISSED || s.txns.containsKey(it) } != true }
             .sortedByDescending { it.toAt }
             .map { it to Gaps.counterpart(s, it, me) }
@@ -723,15 +745,17 @@ class CaptureProcessor(
         val me = identity.value.myMemberId ?: return
         if (!Gaps.eligible(ledger.value, me, bank)) return
         val all = privateAnchors().toMutableMap()
-        if ((all[bank]?.second ?: Long.MIN_VALUE) > at) return
-        all[bank] = balance to at
+        // 통장마다(끝자리를 알면 끝자리까지) 기억합니다: 같은 은행 두 통장의 잔액이 서로 덮어쓰지 않게(2026-12-05).
+        val key = Gaps.anchorKey(bank, p.acct.takeIf { !p.isCard })
+        if ((all[key]?.second ?: Long.MIN_VALUE) > at) return
+        all[key] = balance to at
         db.setKv(PRIVATE_BALANCES_KEY, JSONObject().apply { all.forEach { (k, v) -> put(k, JSONObject().put("b", v.first).put("at", v.second)) } }.toString())
     }
 
     /** 나만 보는 통장 계산에 남겨 둔 체크카드 결제·카드값 출금(D-33, [com.jeiel85.doran.logic.Banks.Kept])을 고쳐 저장합니다. */
     @Synchronized
     private fun keepPrivate(f: (com.jeiel85.doran.logic.Banks.Kept) -> com.jeiel85.doran.logic.Banks.Kept) {
-        val next = f(com.jeiel85.doran.logic.Banks.Kept.from(db.kv(PRIVATE_KEPT_KEY))).pruned(privateAnchors())
+        val next = f(com.jeiel85.doran.logic.Banks.Kept.from(db.kv(PRIVATE_KEPT_KEY))).pruned(Gaps.latestByBank(privateAnchors()))
         db.setKv(PRIVATE_KEPT_KEY, next.json())
     }
 
@@ -762,10 +786,11 @@ class CaptureProcessor(
             val t = id?.let { s.txns[it] }
             // 이 폰이 잔액을 기억하기 전(0.3.9 전)에 받은 알림의 잔액도 씁니다. 그 거래의 통장이 알려 준 잔액만(간편결제 머니 잔액 등은 아님).
             val own = if (t != null) Gaps.bankOf(t.issuer) == bank else row.result.startsWith(CARD_BILL_RESULT)
-            if (p.balance != null && own && (anchors[bank]?.second ?: Long.MIN_VALUE) < at) anchors[bank] = p.balance to at
+            val key = Gaps.anchorKey(bank, p.acct.takeIf { !p.isCard })
+            if (p.balance != null && own && (anchors[key]?.second ?: Long.MIN_VALUE) < at) anchors[key] = p.balance to at
             // 기록하지 않은 카드값 출금도 통장에서는 나간 돈입니다.
             p.cardPaymentTo?.takeIf { id == null && row.result.startsWith(CARD_BILL_RESULT) }?.let { to ->
-                bills += com.jeiel85.doran.logic.Banks.Bill(bank, at, p.amount, to)
+                bills += com.jeiel85.doran.logic.Banks.Bill(bank, at, p.amount, to, p.acct)
             }
         }
         return com.jeiel85.doran.logic.Banks.privateBanks(s, me, identity.installId, anchors, checkCards, bills)
@@ -828,7 +853,7 @@ class CaptureProcessor(
         id = newId(), kind = Kind.EXPENSE, amount = p.amount, at = at, accountId = account.id, merchant = p.merchant.orEmpty(),
         memberId = me, source = source, installment = p.installment, cumulative = p.cumulative, issuer = p.issuer,
         cardLabel = label, foreign = p.foreign, needsReview = p.amount == 0L, private = account.allowanceCard,
-        createdBy = identity.installId, createdAt = System.currentTimeMillis(),
+        createdBy = identity.installId, createdAt = System.currentTimeMillis(), acct = p.acct,
     )
 
     private fun findOriginal(s: LedgerState, accountId: String, p: Parsed, at: Long): Txn? =

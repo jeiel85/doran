@@ -488,7 +488,7 @@ fun GapsCard(nav: Nav) {
             Spacer(Modifier.height(12.dp))
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(P.c.surface).padding(12.dp)) {
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Text("${g.bank}에서", style = MaterialTheme.typography.titleSmall, color = P.c.ink, modifier = Modifier.weight(1f))
+                    Text("${g.pot}에서", style = MaterialTheme.typography.titleSmall, color = P.c.ink, modifier = Modifier.weight(1f))
                     Text(Fmt.won(g.amount), style = MaterialTheme.typography.titleSmall.merge(Money), color = P.c.expense)
                 }
                 Text("${whenText(g.fromAt)} ~ ${whenText(g.toAt)} 사이", style = MaterialTheme.typography.bodySmall, color = P.c.inkSoft)

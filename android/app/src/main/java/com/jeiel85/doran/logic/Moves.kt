@@ -95,13 +95,14 @@ object Moves {
     /**
      * 출금 [w]와 같은 돈이 들어온 입금: 같은 금액, 앞뒤 [WINDOW] 안, 아직 다른 출금과 짝지어지지 않은 것 중 시각이 가장 가까운 것.
      * 같은 은행의 내 용돈 입금은 같은 통장일 수 있어 보지 않습니다: 급여가 들어온 뒤 몇 분 안에 통째로 나간 경우 그 급여 입금이
-     * '받는 쪽'으로 잘못 보이기 때문입니다.
+     * '받는 쪽'으로 잘못 보이기 때문입니다. 다만 두 알림의 계좌번호 끝자리가 서로 다르면 같은 은행의 다른 통장이라 봅니다
+     * (2026-12-05: KB 966 → KB 886으로 옮긴 돈이 '용돈에서 쓴 돈'으로 잡힘, [Banks.otherAccount]).
      */
     fun counterpart(s: LedgerState, w: Txn): Txn? {
         val taken = s.txns.values.mapNotNullTo(HashSet()) { o -> if (o.id == w.id) null else pairOf(o) }
         return s.txns.values.asSequence()
             .filter { d -> d.id != w.id && d.id !in taken && isDeposit(d) && linkOf(d) == null && d.amount == w.amount && abs(d.at - w.at) <= WINDOW }
-            .filterNot { d -> d.private && d.issuer == w.issuer }
+            .filterNot { d -> d.private && d.issuer == w.issuer && !Banks.otherAccount(d.acct, w.acct) }
             .minByOrNull { abs(it.at - w.at) }
     }
 

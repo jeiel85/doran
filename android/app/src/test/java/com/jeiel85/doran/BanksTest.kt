@@ -3,6 +3,7 @@ package com.jeiel85.doran
 import com.jeiel85.doran.capture.Parser
 import com.jeiel85.doran.data.LedgerState
 import com.jeiel85.doran.logic.Banks
+import com.jeiel85.doran.logic.Gaps
 import com.jeiel85.doran.logic.Stats
 import com.jeiel85.doran.model.Account
 import com.jeiel85.doran.model.AccountType
@@ -297,5 +298,47 @@ class BanksTest {
         assertEquals(LocalDate.of(2026, 11, 21) to LocalDate.of(2026, 12, 21), husband.start to husband.end)
         // 고정지출·용돈 합계는 늘 가족 공통 날짜
         assertEquals(wife, Stats.current(s, today))
+    }
+
+    // --- 같은 은행 나만 보는 통장 둘 (2026-12-05) ------------------------------------------------------------
+    // KB 두 통장(끝자리 966·886, 합성)의 잔액 알림이 은행 하나로 묶여 서로 덮어썼음.
+
+    @Test fun twoPrivateAccountsOfTheSameBankKeepTheirOwnBalance() {
+        val s = LedgerState(members = mapOf(me to husband), txns = listOf(
+            txn("a1", null, 23_000, 10, private = true, issuer = kb).copy(createdBy = "i1", acct = "966"),
+            txn("b1", null, 23_000, 10, kind = Kind.INCOME, private = true, issuer = kb).copy(createdBy = "i1", acct = "886"),
+            txn("a2", null, 5_000, 20, private = true, issuer = kb).copy(createdBy = "i1", acct = "966"),
+            txn("c1", null, 4_000, 30, private = true, issuer = "KB국민카드").copy(createdBy = "i1"), // 체크카드: 어느 통장인지 모름
+        ).associateBy { it.id })
+        val anchors = mapOf(
+            kb to (999_999L to at(1)), // 나누기 전에 기억한 은행 하나의 잔액: 어느 통장 것인지 몰라 쓰지 않음
+            Gaps.anchorKey(kb, "966") to (100_000L to at(10)),
+            Gaps.anchorKey(kb, "123-**-886") to (40_000L to at(10)),
+        )
+        val list = Banks.privateBanks(s, me, "i1", anchors, setOf("c1"), emptyList()).associateBy { it.bank }
+        assertEquals(setOf(kb, "$kb ···966", "$kb ···886"), list.keys)
+        assertEquals(100_000L - 5_000, list.getValue("$kb ···966").balance)
+        assertEquals(listOf("a2", "a1"), list.getValue("$kb ···966").txns.map { it.id })
+        assertEquals(40_000L, list.getValue("$kb ···886").balance)
+        assertNull(list.getValue(kb).balance)
+        assertEquals(listOf("c1"), list.getValue(kb).txns.map { it.id })
+    }
+
+    @Test fun oneTailedAccountStaysOneBank() {
+        // 끝자리를 하나만 본 은행은 예전처럼 은행 하나: 예전 잔액 기억과 끝자리 있는 잔액 기억 중 늦은 것.
+        val s = LedgerState(members = mapOf(me to husband), txns = listOf(
+            txn("a1", null, 5_000, 20, private = true, issuer = kb).copy(createdBy = "i1", acct = "966"),
+        ).associateBy { it.id })
+        val anchors = mapOf(kb to (50_000L to at(1)), Gaps.anchorKey(kb, "966") to (100_000L to at(10)))
+        val one = Banks.privateBanks(s, me, "i1", anchors, emptySet(), emptyList()).single()
+        assertEquals(kb, one.bank)
+        assertEquals(95_000L, one.balance)
+    }
+
+    @Test fun otherAccountNeedsBothTails() {
+        assertTrue(Banks.otherAccount("966", "886"))
+        assertFalse(Banks.otherAccount("966", "02966"))
+        assertFalse(Banks.otherAccount("966", null))
+        assertFalse(Banks.otherAccount(null, null))
     }
 }

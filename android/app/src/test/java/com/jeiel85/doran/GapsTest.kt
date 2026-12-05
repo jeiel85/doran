@@ -263,4 +263,41 @@ class GapsTest {
         assertTrue(Moves.isMoved(judged))
         assertEquals("d", Moves.pairOf(judged))
     }
+
+    // --- 같은 은행 두 통장 (2026-12-05) -------------------------------------------------------------------
+
+    @Test fun twoAccountsOfTheSameBankAreCheckedApart() {
+        val kb = "KB국민은행"
+        // 966: 100,000 → 5,000 출금 → 95,000 / 886: 40,000 → 입금 23,000 → 63,000. 한 통장으로 보면 없는 빈틈이 생김.
+        val entries = listOf(
+            "966" to Step("a0", at(0), 0, -1_000, balance = 100_000),
+            "886" to Step("b0", at(1), 0, +1_000, balance = 40_000),
+            "966" to Step("a1", at(10), 0, -5_000, balance = 95_000),
+            "886" to Step("b1", at(11), 0, +23_000, balance = 63_000),
+        )
+        assertTrue(Gaps.findSplit(kb, entries).isEmpty())
+        assertTrue(Gaps.find(kb, entries.map { it.second }).isNotEmpty()) // 나누지 않으면 틀린 빈틈
+        // 966에서 알림 없이 30,000이 나가면 그 통장의 빈틈으로
+        val gap = Gaps.findSplit(kb, entries + ("966" to Step("a2", at(20), 0, -1_000, balance = 64_000))).single()
+        assertEquals(30_000L, gap.amount)
+        assertEquals("966", gap.tail)
+        assertEquals("$kb ···966", gap.pot)
+        assertEquals("$kb ···966|a2", gap.key)
+    }
+
+    @Test fun anUntailedPaymentOfASplitBankSilencesItsInterval() {
+        // 끝자리 없는 체크카드 결제는 어느 통장 돈인지 몰라, 그 구간의 빈틈은 묻지 않습니다.
+        val kb = "KB국민은행"
+        val entries = listOf(
+            "966" to Step("a0", at(0), 0, -1_000, balance = 100_000),
+            "886" to Step("b0", at(1), 0, +1_000, balance = 40_000),
+            null to Step("c1", at(5), 0, -30_000, balance = 70_000),
+            "966" to Step("a1", at(10), 0, -1_000, balance = 69_000),
+        )
+        assertTrue(Gaps.findSplit(kb, entries).isEmpty())
+        // 나누지 않은 은행(끝자리 하나뿐)은 예전처럼 은행 하나로, 열쇠도 예전 그대로
+        val one = Gaps.findSplit(toss, listOf("111" to Step("t0", at(0), 0, -1_000, balance = 100_000), null to Step("t1", at(5), 0, -1_000, balance = 50_000))).single()
+        assertNull(one.tail)
+        assertEquals("$toss|t1", one.key)
+    }
 }

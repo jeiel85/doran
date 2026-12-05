@@ -246,6 +246,8 @@ object Hooks {
             rules.forEach { Hub.ledger.saveRecurring(it) }
             txns.forEach { Hub.ledger.saveTxn(it, auto = true) }
         }
+        // 계좌 끝자리를 남기기 전에 기록된 은행 거래에 끝자리를 채웁니다(같은 은행 두 통장끼리 옮긴 돈, 2026-12-05).
+        step("통장 끝자리") { Hub.capture.fillAccountTails() }
         // 이 판정이 생기기 전에 기록된 최근 내역(업데이트한 날의 관리비·대출 돈 등)도 짝짓고 가족 돈을 표시합니다(D-28).
         step("옮긴 돈·가족 돈") {
             val since = System.currentTimeMillis() - 60L * 86_400_000
