@@ -25,7 +25,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -58,9 +61,16 @@ fun AssetsScreen(nav: Nav) {
     val goals = s.goals.values.filter { !it.done }.sortedBy { it.order }
     // 나만 보는 통장(공유 범위 밖 은행, D-33): 계좌를 만들지 않으니 이 폰의 알림·기록으로 셉니다(알림 원문을 읽어 IO에서).
     val tick = rememberResumeTick()
-    val privates by produceState(emptyList<com.jeiel85.doran.logic.Banks.Private>(), tick, s.version) {
-        value = withContext(Dispatchers.IO) { Hub.capture.privateBanks() }
+    val mineAll by produceState(emptyList<MineBank>(), tick, s.version) {
+        value = withContext(Dispatchers.IO) { mineBanks() }
     }
+    val settings by Hub.settings.collectAsStateWithLifecycle()
+    var showHidden by rememberSaveable { mutableStateOf(false) }
+    val privates = mineAll.filter { showHidden || !it.hidden }
+    val hiddenCount = mineAll.count { it.hidden }
+    // 내 통장 포함(D-46, 이 폰에만): 숨기지 않은 나만 보는 통장의 아는 잔액을 순자산에 더해 봅니다.
+    val mineSum = mineAll.filter { !it.hidden }.sumOf { it.p.balance ?: 0L }
+    val withMine = settings.assetsWithMine && mineAll.any { !it.hidden }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = navBarBottom(120.dp))) {
         item {
@@ -70,12 +80,21 @@ fun AssetsScreen(nav: Nav) {
             }
         }
         item {
-            HeroCard(listOf(Color(0xFF2B3A67), Color(0xFF1E2747)), com.jeiel85.doran.R.drawable.art_cat_bank, "우리집 순자산", Fmt.won(worth.net)) {
+            HeroCard(listOf(Color(0xFF2B3A67), Color(0xFF1E2747)), com.jeiel85.doran.R.drawable.art_cat_bank,
+                if (withMine) "우리집 순자산 + 내 통장" else "우리집 순자산", Fmt.won(worth.net + if (withMine) mineSum else 0L)) {
                 Spacer(Modifier.height(16.dp))
-                HeroStats(listOf(
+                HeroStats(listOfNotNull(
                     Stat("자산", Fmt.won(worth.assets)),
                     Stat("갚을 돈", Fmt.won(-worth.debts), Color(0xFFFFB4A8)),
+                    if (withMine) Stat("내 통장", Fmt.won(mineSum)) else null,
                 ))
+            }
+            if (mineAll.any { !it.hidden }) {
+                Spacer(Modifier.height(10.dp))
+                ChipRow {
+                    Chip("가족과 같은 숫자", !settings.assetsWithMine, { Hub.local.update { it.copy(assetsWithMine = false) } })
+                    Chip("내 통장 포함 · 이 폰만", settings.assetsWithMine, { Hub.local.update { it.copy(assetsWithMine = true) } }, color = P.c.apricot)
+                }
             }
         }
         if (groups.isEmpty()) item {
@@ -105,13 +124,7 @@ fun AssetsScreen(nav: Nav) {
                             addAll(links)
                             if (a.anchorAt != null) add("잔액 알림 ${Fmt.relative(a.anchorAt)}")
                         }.joinToString(" · ")
-                        ListRow(a.name, sub, leading = {
-                            CatTile(when (a.type) {
-                                AccountType.CASH -> "cash"; AccountType.CARD, AccountType.CHECK -> "card"
-                                AccountType.SAVINGS -> "savings"; AccountType.INVEST -> "invest"; AccountType.LOAN -> "tax"
-                                AccountType.POINT -> "income_etc"; AccountType.BANK -> "bank"
-                            }, 42.dp)
-                        }, onClick = { nav.go(Route.AccountDetail(a.id)) }) {
+                        ListRow(a.name, sub, leading = { AccountTile(a, 42.dp) }, onClick = { nav.go(Route.AccountDetail(a.id)) }) {
                             if (checkOnly) Column(horizontalAlignment = Alignment.End) {
                                 Text("이번 달", style = MaterialTheme.typography.bodySmall, color = P.c.inkSoft)
                                 Text(Fmt.won(Stats.card(s, a).monthSpent), style = MaterialTheme.typography.titleSmall.merge(Money), color = P.c.ink)
@@ -122,18 +135,22 @@ fun AssetsScreen(nav: Nav) {
                 }
             }
         }
-        if (privates.isNotEmpty()) item(key = "private") {
+        if (mineAll.isNotEmpty()) item(key = "private") {
             Spacer(Modifier.height(20.dp))
-            SectionTitle("나만 보는 통장")
-            SoftCard(padding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
-                privates.forEach { pb ->
-                    ListRow(pb.bank, privateBankSub(pb), leading = { CatTile("bank", 42.dp) }, onClick = { nav.go(Route.PrivateBank(pb.bank)) }) {
+            SectionTitle("나만 보는 통장", action = if (hiddenCount > 0) (if (showHidden) "숨긴 것 감추기" else "숨긴 통장 $hiddenCount") else null,
+                onAction = { showHidden = !showHidden })
+            if (privates.isNotEmpty()) SoftCard(padding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
+                privates.forEach { mb ->
+                    val pb = mb.p
+                    ListRow(mb.name, privateBankSub(mb), leading = { CatTile(mb.icon, 42.dp, accountTint(mb.color)) },
+                        onClick = { nav.go(Route.PrivateBank(pb.bank)) }) {
                         Text(pb.balance?.let(Fmt::won) ?: "잔액 모름", style = MaterialTheme.typography.titleSmall.merge(Money),
-                            color = if (pb.balance == null) P.c.inkSoft else P.c.ink)
+                            color = if (pb.balance == null || mb.hidden) P.c.inkSoft else P.c.ink)
                     }
                 }
             }
-            Text("가족과 나누지 않는 은행이라 이 폰에서만 보이고, 순자산에는 넣지 않아요.", style = MaterialTheme.typography.bodySmall,
+            Text(if (settings.assetsWithMine) "가족과 나누지 않는 은행이라 이 폰에서만 보여요. 위 순자산은 이 폰에서만 내 통장을 더한 숫자예요."
+                else "가족과 나누지 않는 은행이라 이 폰에서만 보이고, 순자산에는 넣지 않아요.", style = MaterialTheme.typography.bodySmall,
                 color = P.c.inkSoft, modifier = Modifier.padding(start = 8.dp, top = 6.dp))
         }
         item {

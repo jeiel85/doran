@@ -322,6 +322,8 @@ class BanksTest {
         assertEquals(40_000L, list.getValue("$kb ···886").balance)
         assertNull(list.getValue(kb).balance)
         assertEquals(listOf("c1"), list.getValue(kb).txns.map { it.id })
+        assertTrue(list.getValue(kb).loose)
+        assertFalse(list.getValue("$kb ···966").loose)
     }
 
     @Test fun oneTailedAccountStaysOneBank() {
@@ -340,5 +342,72 @@ class BanksTest {
         assertFalse(Banks.otherAccount("966", "02966"))
         assertFalse(Banks.otherAccount("966", null))
         assertFalse(Banks.otherAccount(null, null))
+    }
+
+    // --- 자산 화면: 나만 보는 통장 꾸미기·잔액 맞춤 차이 (D-46) -------------------------------------------------
+
+    @Test fun aPrivateAccountFindsItsLookByTailOrBank() {
+        val s = LedgerState(members = mapOf(me to husband), txns = listOf(
+            txn("a1", null, 5_000, 20, private = true, issuer = kb).copy(createdBy = "i1", acct = "966"),
+            txn("b1", null, 3_000, 20, private = true, issuer = kb).copy(createdBy = "i1", acct = "886"),
+        ).associateBy { it.id })
+        val list = Banks.privateBanks(s, me, "i1", emptyMap(), emptySet(), emptyList()).associateBy { it.bank }
+        val a = list.getValue("$kb ···966")
+        assertEquals(kb, a.bankName)
+        assertEquals("966", a.tail)
+        assertEquals(Gaps.anchorKey(kb, "966"), a.key)
+        val looks = mapOf(
+            Gaps.anchorKey(kb, "12-966") to Banks.Look("생활비", "housing", 2),
+            kb to Banks.Look("은행 이름으로 꾸민 것"),
+        )
+        // 끝자리가 맞는 것(더 길게 적었어도)
+        assertEquals("생활비", Banks.lookOf(a, looks)?.name)
+        // 나눈 은행의 다른 통장은 은행 이름 열쇠를 쓰지 않음(두 통장이 같은 이름이 되지 않게)
+        assertNull(Banks.lookOf(list.getValue("$kb ···886"), looks))
+        // 나누지 않은 은행은 은행 이름 열쇠로도
+        val one = Banks.privateBanks(s.copy(txns = s.txns.filterKeys { it == "a1" }), me, "i1", emptyMap(), emptySet(), emptyList()).single()
+        assertEquals(kb, one.bank)
+        assertEquals("966", one.tail)
+        assertEquals("생활비", Banks.lookOf(one, looks)?.name)
+        assertEquals("은행 이름으로 꾸민 것", Banks.lookOf(one, mapOf(kb to Banks.Look("은행 이름으로 꾸민 것")))?.name)
+    }
+
+    @Test fun looksSurviveASave() {
+        val all = mapOf(kb to Banks.Look("비상금", "savings", 3, hidden = true), Gaps.anchorKey(kb, "886") to Banks.Look())
+        assertEquals(all, Banks.Look.all(Banks.Look.json(all)))
+        assertEquals(emptyMap<String, Banks.Look>(), Banks.Look.all("깨진 값"))
+    }
+
+    @Test fun theLastBalanceMatchShowsWhatTheRecordsMissed() {
+        // 잔액 기억 100,000(0분) → 5,000원 결제(10분) → 다음 잔액 알림 93,000(20분): 기록에 없던 2,000원이 나감(수수료 등).
+        val s = LedgerState(members = mapOf(me to husband), txns = listOf(
+            txn("a1", null, 5_000, 10, private = true, issuer = kb).copy(createdBy = "i1"),
+            txn("a2", null, 1_000, 30, private = true, issuer = kb).copy(createdBy = "i1"),
+        ).associateBy { it.id })
+        val one = Banks.privateBanks(s, me, "i1", mapOf(kb to (93_000L to at(20))), emptySet(), emptyList(),
+            prevs = mapOf(kb to (100_000L to at(0)))).single()
+        assertEquals(-2_000L, one.fix)
+        assertEquals(92_000L, one.balance) // 덮어쓴 잔액에 그 뒤 결제만
+        // 그 전 기억이 없거나 더 늦으면 모름
+        assertNull(Banks.privateBanks(s, me, "i1", mapOf(kb to (93_000L to at(20))), emptySet(), emptyList()).single().fix)
+        assertNull(Banks.fix(93_000L to at(20), 100_000L to at(25)) { it.first })
+        // 기록과 맞으면 0(화면에는 보이지 않음)
+        assertEquals(0L, Banks.privateBanks(s, me, "i1", mapOf(kb to (95_000L to at(20))), emptySet(), emptyList(),
+            prevs = mapOf(kb to (100_000L to at(0)))).single().fix)
+    }
+
+    @Test fun aSharedAccountFixComparesBothAnchorsOverTheSameRecords() {
+        // 가계부 통장: 50,000(0분) → 출금 10,000(10분) → 알림 잔액 45,000(20분). 기록에 없던 +5,000이 들어옴.
+        val a = bank("b", anchor = 45_000, anchorAt = at(20))
+        val s = state(listOf(a), listOf(txn("w", "b", 10_000, 10), txn("w2", "b", 3_000, 30)))
+        val fix = Banks.fix(45_000L to at(20), 50_000L to at(0)) { (b, t) -> Stats.balance(s, a.copy(anchor = b, anchorAt = t)) }
+        assertEquals(5_000L, fix)
+    }
+
+    @Test fun aLaterEqualBalanceIsANewMatchNotTheSameNotice() {
+        // 문자·앱 푸시가 같은 거래를 함께 알리면 같은 알림, 시간이 지나 우연히 같은 잔액이 오면 새 맞춤(#124 리뷰)
+        assertTrue(Banks.sameNotice(100_000L to at(0), 100_000L to at(2)))
+        assertFalse(Banks.sameNotice(100_000L to at(0), 100_000L to at(60)))
+        assertFalse(Banks.sameNotice(100_000L to at(0), 90_000L to at(1)))
     }
 }

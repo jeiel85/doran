@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -63,7 +64,7 @@ import java.time.LocalDate
 private fun digits(s: String) = s.filter(Char::isDigit).take(12)
 
 @Composable
-private fun AmountField(label: String, value: String, onChange: (String) -> Unit) {
+internal fun AmountField(label: String, value: String, onChange: (String) -> Unit) {
     // 칸 안에 쉼표와 '원'이 보이므로(Field money) 아래에 금액을 한 번 더 적던 줄은 뺐습니다.
     Field(label, value, { onChange(digits(it)) }, "0", money = true)
 }
@@ -454,9 +455,25 @@ fun AccountEditScreen(aid: String?, nav: Nav) {
     var payFrom by remember { mutableStateOf(o?.payFromId) }
     var cardBudget by remember { mutableStateOf(o?.monthBudget?.takeIf { it > 0 }?.toString() ?: "") }
     var perfGoal by remember { mutableStateOf(o?.perfGoal?.takeIf { it > 0 }?.toString() ?: "") }
+    var icon by remember { mutableStateOf(o?.icon) }
+    var color by remember { mutableIntStateOf(o?.color ?: 0) }
+    // 나만 보기(D-46): 새 통장을 가족 가계부 계좌 대신 이 폰에만 두는 나만 보는 통장으로 더합니다(공유 범위 밖 은행만).
+    var mine by remember { mutableStateOf(false) }
     var merging by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val used = o != null && s.txns.values.any { it.accountId == o.id || it.toAccountId == o.id }
+    val privateBank = com.jeiel85.doran.logic.Gaps.bankOf(institution.trim())
+    val canMine = o == null && type == AccountType.BANK && privateBank != null && id.myMemberId?.let {
+        com.jeiel85.doran.logic.Gaps.eligible(s, it, privateBank)
+    } == true
+    val asMine = mine && canMine
+    // 이미 끝자리로 나눈 은행이면 끝자리 없는 잔액은 어느 통장 것인지 몰라 쓰이지 않으니(D-45) 끝자리를 받아야 합니다(#124 리뷰).
+    val splitBank by androidx.compose.runtime.produceState(false, asMine, privateBank) {
+        value = asMine && privateBank != null && kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            mineBanks().any { it.p.bankName == privateBank && it.p.bank != privateBank }
+        }
+    }
+    val needsTail = asMine && splitBank && tail.none(Char::isDigit)
     // 체크카드는 예전부터 잔액을 세던 체크카드(통장처럼 쓰던 것)일 때만 잔액 칸을 보여 줍니다(D-29). 다른 종류에서 체크카드로 바꾸면
     // 잔액을 세지 않고, 저장할 때 남아 있던 기준 잔액(신용카드에 알림 '잔액'으로 적힌 연결 통장 잔액 등)을 지웁니다(#59 리뷰).
     val trackedCheck = o != null && o.type == AccountType.CHECK && Stats.keepsBalance(o)
@@ -466,13 +483,22 @@ fun AccountEditScreen(aid: String?, nav: Nav) {
         if (o != null) IconButton(onClick = { merging = true }) { Icon(Icons.Rounded.MergeType, "다른 계좌와 합치기", tint = P.c.ink) }
         if (o != null) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Rounded.DeleteOutline, "지우기", tint = P.c.danger) }
     }, bottom = {
-        PrimaryButton("저장", enabled = name.isNotBlank()) {
+        PrimaryButton("저장", enabled = if (asMine) balance.toLongOrNull() != null && !needsTail else name.isNotBlank()) {
             val now = System.currentTimeMillis()
+            if (asMine && privateBank != null) {
+                // 가족에게 보내지 않고 이 폰에만: 잔액 기억과 이름·아이콘(D-46). 다음 잔액 알림이 오면 그것으로 맞춰요.
+                val t = tail.filter(Char::isDigit).ifEmpty { null }
+                Hub.capture.setPrivateBalance(privateBank, t, balance.toLongOrNull() ?: 0, now)
+                Hub.capture.savePrivateLook(com.jeiel85.doran.logic.Gaps.anchorKey(privateBank, t),
+                    com.jeiel85.doran.logic.Banks.Look(name.trim().ifEmpty { null }, icon, color))
+                nav.back()
+                return@PrimaryButton
+            }
             val bal = if (noBalance) null else balance.toLongOrNull()?.let { if (type.asset) it else -it }
             val base = o ?: Account(id = newId(), name = "", type = type, openingAt = now, order = s.accounts.size)
             // 잔액을 고쳤으면 지금 시각 기준점으로 맞춥니다(이후 내역만 더함).
             val changed = bal != null && (o == null || bal != Stats.balance(s, o))
-            Hub.ledger.saveAccount(base.copy(
+            val next = base.copy(
                 name = name.trim(), type = type, ownerId = ownerId, institution = institution.trim().ifEmpty { null },
                 billingDay = billingDay.toIntOrNull()?.coerceIn(1, 31), cycleStartDay = cycleStart.toIntOrNull()?.coerceIn(1, 28),
                 allowanceCard = allowanceCard && !family, family = family, hidden = hidden,
@@ -484,7 +510,11 @@ fun AccountEditScreen(aid: String?, nav: Nav) {
                 opening = if (type == AccountType.CHECK && noBalance) 0 else base.opening,
                 monthBudget = if (type == AccountType.CARD || type == AccountType.CHECK) cardBudget.toLongOrNull() ?: 0 else 0,
                 perfGoal = if (type == AccountType.CARD || type == AccountType.CHECK) perfGoal.toLongOrNull() ?: 0 else 0,
-            ))
+                icon = icon, color = color,
+            )
+            // 손으로 고친 잔액도 맞춤이라, 그 전 기준점을 남겨 통장 화면에 기록과 달랐던 만큼을 보여 줍니다(D-46).
+            if (o != null) Hub.capture.rememberAnchor(o, next)
+            Hub.ledger.saveAccount(next)
             nav.back()
         }
     }) {
@@ -498,6 +528,17 @@ fun AccountEditScreen(aid: String?, nav: Nav) {
             Spacer(Modifier.height(8.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 AccountType.entries.forEach { t -> Chip(t.label, type == t, { type = t }) }
+            }
+            if (o == null && type == AccountType.BANK) {
+                Spacer(Modifier.height(10.dp))
+                ToggleRow("나만 보기 · 이 폰에만",
+                    when {
+                        canMine -> "가족 가계부에 계좌를 만들지 않고 이 폰의 '나만 보는 통장'으로 더해요. 가족은 이 통장이 있는 줄도 몰라요"
+                        privateBank == null -> "아래 '카드사·은행'에 은행 이름(예: KB국민은행)을 적으면 고를 수 있어요"
+                        else -> "이 은행 알림은 가족과 나누고 있어 나만 볼 수 없어요. 가족 화면의 내 '공유 범위'에서 이 은행을 빼면 돼요"
+                    }, Icons.Rounded.VisibilityOff, P.c.apricot, asMine, enabled = canMine) { mine = it }
+                if (needsTail) Text("이 은행은 통장을 끝자리로 나눠 보고 있어요. 아래 '계좌번호 끝자리'를 적어야 이 통장의 잔액으로 셀 수 있어요.",
+                    style = MaterialTheme.typography.bodySmall, color = P.c.apricot, modifier = Modifier.padding(start = 8.dp, top = 4.dp))
             }
             Spacer(Modifier.height(14.dp))
             if (type == AccountType.CARD) {
@@ -533,6 +574,8 @@ fun AccountEditScreen(aid: String?, nav: Nav) {
                     else "같은 카드사 카드가 둘 이상이면 카드 알림의 끝자리로 나눠요.",
                     style = MaterialTheme.typography.bodySmall, color = P.c.inkSoft, modifier = Modifier.padding(start = 8.dp, top = 4.dp))
             }
+            Spacer(Modifier.height(14.dp))
+            IconColorPicker(icon ?: typeIcon(type), color, { icon = it }, { color = it })
             if (type == AccountType.CHECK) {
                 val banks = s.accounts.values.filter { it.type == AccountType.BANK && !it.hidden && (it.ownerId == ownerId || it.ownerId == null) }.sortedBy { it.order }
                 Spacer(Modifier.height(14.dp))
@@ -555,6 +598,7 @@ fun AccountEditScreen(aid: String?, nav: Nav) {
                 Text("예: 결제일 14일 · 이용기간 전월 1일~말일이면 시작일 1", style = MaterialTheme.typography.bodySmall, color = P.c.inkSoft,
                     modifier = Modifier.padding(start = 8.dp, top = 4.dp))
             }
+            if (asMine) return@item
             Spacer(Modifier.height(14.dp))
             Text("주인", style = MaterialTheme.typography.titleSmall, color = P.c.ink)
             Spacer(Modifier.height(8.dp))

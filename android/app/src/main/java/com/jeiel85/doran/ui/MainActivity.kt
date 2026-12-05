@@ -98,6 +98,7 @@ sealed interface Route {
     data class AccountDetail(val id: String) : Route
     /** 나만 보는 통장(공유 범위 밖 은행, 이 폰에만, D-33). */
     data class PrivateBank(val bank: String) : Route
+    data class PrivateBankEdit(val bank: String) : Route
     data object Allowance : Route
     data object Categories : Route
     data object Search : Route
@@ -303,6 +304,7 @@ private fun Root(nav: Nav) {
             is Route.AccountEdit -> AccountEditScreen(route.id, nav)
             is Route.AccountDetail -> AccountDetailScreen(route.id, nav)
             is Route.PrivateBank -> PrivateBankScreen(route.bank, nav)
+            is Route.PrivateBankEdit -> PrivateBankEditScreen(route.bank, nav)
             Route.Allowance -> AllowanceScreen(nav)
             Route.Categories -> CategoriesScreen(nav)
             Route.Search -> SearchScreen(nav)

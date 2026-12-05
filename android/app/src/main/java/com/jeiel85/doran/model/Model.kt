@@ -142,7 +142,10 @@ data class Account(
     val allowanceCard: Boolean = false,
     /** 가족 카드: 명의([ownerId])와 관계없이 가족이 함께 쓰는 카드. 사람별 지출에서 "가족 공용"으로 묶습니다(DECISIONS.md D-20). */
     val family: Boolean = false,
+    /** 아이콘 바탕색(0 기본, 1~ `ui.accountColors`, D-46). */
     val color: Int = 0,
+    /** 아이콘 그림 이름(`ui.Art`, D-46). 비면 종류 그림. */
+    val icon: String? = null,
     val order: Int = 0,
     val hidden: Boolean = false,
     /** 카드 월 예산(이번 가계부 한 달 이용액 기준, 0이면 없음, D-39). */
@@ -154,7 +157,7 @@ data class Account(
         .putN("institution", institution).putN("last4", last4).put("opening", opening).put("openingAt", openingAt)
         .putN("anchor", anchor).putN("anchorAt", anchorAt).putN("billingDay", billingDay)
         .putN("cycleStartDay", cycleStartDay).putN("payFromId", payFromId).put("allowanceCard", allowanceCard)
-        .put("family", family).put("color", color).put("order", order).put("hidden", hidden)
+        .put("family", family).put("color", color).putN("icon", icon).put("order", order).put("hidden", hidden)
         .put("monthBudget", monthBudget).put("perfGoal", perfGoal)
     companion object {
         fun from(id: String, o: JSONObject) = Account(
@@ -164,6 +167,7 @@ data class Account(
             billingDay = o.int("billingDay"), cycleStartDay = o.int("cycleStartDay"), payFromId = o.str("payFromId"),
             allowanceCard = o.optBoolean("allowanceCard"), family = o.optBoolean("family"), color = o.int("color") ?: 0, order = o.int("order") ?: 0,
             hidden = o.optBoolean("hidden"), monthBudget = o.long("monthBudget") ?: 0, perfGoal = o.long("perfGoal") ?: 0,
+            icon = o.str("icon"),
         )
     }
 }

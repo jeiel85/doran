@@ -27,6 +27,8 @@ object Backup {
         val plain = JSONObject().put("entities", entities).put("keys", Hub.identity.exportKeys()).put("at", System.currentTimeMillis())
             .put("rules", JSONArray(Hub.local.rules.value.map { it.json() }))
             .put("moveRules", JSONArray(Hub.local.moveRules.value.map { it.json() }))
+            // 나만 보는 통장의 이름·아이콘·잔액(이 폰에만 있는 것, D-46).
+            .put("privateBanks", Hub.capture.exportPrivate())
         val salt = Crypto.randomBytes(16)
         val key = Crypto.passwordKey(password, salt, ITERATIONS)
         val file = JSONObject().put("doran", "backup").put("v", 1)
@@ -75,6 +77,7 @@ object Backup {
         o.optJSONArray("moveRules")?.let { a ->
             Hub.local.importMoveRules((0 until a.length()).mapNotNull { runCatching { com.jeiel85.doran.data.MoveRule.from(a.getJSONObject(it)) }.getOrNull() })
         }
+        o.optJSONObject("privateBanks")?.let { Hub.capture.importPrivate(it) }
         Hub.sync.enqueueAll()
         Hub.requestSync()
         Summary(rows.size, rows.count { it.type == "txn" && !it.deleted }, o.optLong("at"))

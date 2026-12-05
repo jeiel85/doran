@@ -114,7 +114,73 @@ object Banks {
      * 나만 보는 통장 하나: [bank] 통장 이름(같은 은행 통장을 끝자리로 나눴으면 "KB국민은행 ···886", [Gaps.pot]), 마지막 잔액 알림,
      * 계산한 지금 잔액, 그 통장의 드나듦(최근 것 먼저).
      */
-    data class Private(val bank: String, val balance: Long?, val balanceAt: Long?, val txns: List<Txn>)
+    data class Private(
+        val bank: String, val balance: Long?, val balanceAt: Long?, val txns: List<Txn>,
+        /** 은행 이름과 그 통장의 대표 끝자리(모르면 null): 이름·아이콘([Look])을 찾는 열쇠([Gaps.anchorKey]). */
+        val bankName: String = Gaps.bankOfPot(bank), val tail: String? = null,
+        /** 마지막 잔액 맞춤이 기록과 달랐던 만큼(D-46, [fix]): 기록에 없던 돈. 그 전 잔액 기억이 없으면 null. */
+        val fix: Long? = null,
+        /** 통장을 나눈 은행의 끝자리 모르는 것을 모은 곳(D-45): 어느 통장 돈인지 몰라 잔액을 두지 않습니다. */
+        val loose: Boolean = false,
+    ) {
+        val key: String get() = Gaps.anchorKey(bankName, tail)
+    }
+
+    /**
+     * 나만 보는 통장의 이름·아이콘·색·숨기기(D-46): 그 통장은 가족에게 존재도 알리지 않으려고 계좌를 만들지 않으니(D-19) 이 폰에만
+     * 둡니다(kv, 열쇠는 [Private.key]). [name]이 비면 은행 이름, [icon]이 비면 은행 그림, [color] 0은 기본 바탕.
+     */
+    data class Look(val name: String? = null, val icon: String? = null, val color: Int = 0, val hidden: Boolean = false) {
+        fun json(): org.json.JSONObject = org.json.JSONObject().apply {
+            name?.let { put("name", it) }; icon?.let { put("icon", it) }; put("color", color); put("hidden", hidden)
+        }
+        companion object {
+            fun from(o: org.json.JSONObject) = Look(o.optString("name").ifBlank { null }, o.optString("icon").ifBlank { null },
+                o.optInt("color"), o.optBoolean("hidden"))
+            fun all(json: String?): Map<String, Look> {
+                val o = json?.let { runCatching { org.json.JSONObject(it) }.getOrNull() } ?: return emptyMap()
+                return o.keys().asSequence().mapNotNull { k -> o.optJSONObject(k)?.let { k to from(it) } }.toMap()
+            }
+            fun json(all: Map<String, Look>): String = org.json.JSONObject().apply { all.forEach { (k, v) -> put(k, v.json()) } }.toString()
+        }
+    }
+
+    /**
+     * 통장 [p]의 [Look]: 같은 열쇠가 먼저, 다음은 같은 은행의 끝자리가 맞는 것("886"으로 저장했는데 알림은 "66"), 마지막은 통장을 나누지 않은
+     * 은행의 은행 이름 열쇠(끝자리를 알기 전에 꾸민 것).
+     */
+    fun lookOf(p: Private, looks: Map<String, Look>): Look? {
+        looks[p.key]?.let { return it }
+        p.tail?.let { t ->
+            looks.entries.firstOrNull { (k, _) -> Gaps.anchorBank(k) == p.bankName && Gaps.anchorTail(k)?.let { tailMatch(it, t) } == true }
+                ?.let { return it.value }
+        }
+        return if (p.bank == p.bankName) looks[p.bankName] else null
+    }
+
+    /**
+     * 잔액 맞춤 하나가 기록과 달랐던 만큼(D-46 — 보이지 않는 보정 거래 대신 덮어쓰고, 차이만 보여 줌): 지금 잔액 기억 [cur]로 센 잔액과
+     * 그 전 기억 [prev]로 센 잔액의 차이 = cur 잔액 − (prev 잔액 + 그 사이 드나듦). 양수면 기록에 없던 들어온 돈, 음수면 나간 돈.
+     * [balance]는 기억 하나로 지금 잔액을 세는 함수(나만 보는 통장은 [privateBalance], 가계부 통장은 `Stats.balance`).
+     * 둘 중 하나가 없거나 순서가 거꾸로면 null.
+     */
+    /**
+     * 새 잔액 기억 [next]가 지금 기억 [cur]과 같은 알림인지(문자·앱 푸시가 같은 거래를 함께 알림): 같은 잔액이고 [SAME_NOTICE] 안.
+     * 같은 알림이면 그 전 기억을 그대로 두고, 아니면(시간이 지나 같은 잔액이 다시 온 것도) 지금 기억이 그 전 기억이 됩니다(#124 리뷰 —
+     * 금액만 보면 놓친 입금으로 잔액이 우연히 같아진 맞춤의 차이를 잃었음).
+     */
+    fun sameNotice(cur: Pair<Long, Long>, next: Pair<Long, Long>): Boolean =
+        cur.first == next.first && kotlin.math.abs(cur.second - next.second) <= SAME_NOTICE
+
+    /** [sameNotice]의 시간 폭. */
+    const val SAME_NOTICE = 3 * 60_000L
+
+    fun fix(cur: Pair<Long, Long>?, prev: Pair<Long, Long>?, balance: (Pair<Long, Long>) -> Long?): Long? {
+        if (cur == null || prev == null || prev.second >= cur.second) return null
+        val a = balance(cur) ?: return null
+        val b = balance(prev) ?: return null
+        return a - b
+    }
 
     /** 체크카드 알림으로 기록된 나만 보는 거래(그 은행 통장에서 나간 돈). */
     data class Check(val id: String, val bank: String, val at: Long)
@@ -209,7 +275,7 @@ object Banks {
      * 통장의 잔액에는 체크카드 결제가 빠지고, 그 통장의 다음 잔액 알림에서 맞춰집니다.
      */
     fun privateBanks(s: LedgerState, me: String, installId: String, anchors: Map<String, Pair<Long, Long>>, checkCards: Set<String>,
-                     bills: List<Bill>): List<Private> {
+                     bills: List<Bill>, prevs: Map<String, Pair<Long, Long>> = emptyMap()): List<Private> {
         val checks = checkCards + s.txns.values.filter { s.account(it.accountId)?.type == AccountType.CHECK }.map { it.id }
         val flows = s.txns.values.filter { Gaps.collects(it, me, installId, checks) }.mapNotNull { t -> Gaps.bankOf(t.issuer)?.let { Triple(it, t.acct, t) } } +
             bills.distinctBy { it.key }.map { Triple(it.bank, it.acct, it.txn(me)) }
@@ -218,16 +284,21 @@ object Banks {
         val split = Gaps.splitBanks(groups)
         val pots = flows.groupBy({ Gaps.pot(it.first, it.second, groups) }, { it.third })
         val potMarks = HashMap<String, Pair<Long, Long>>()
+        val potKeys = HashMap<String, String>()
         for ((bank, tail, v) in marks) {
             // 나눈 은행의 끝자리 모르는 잔액은 어느 통장의 잔액인지 몰라 쓰지 않습니다.
             if (bank in split && Gaps.tailOf(bank, tail, groups) == null) continue
             val pot = Gaps.pot(bank, tail, groups)
-            if ((potMarks[pot]?.second ?: Long.MIN_VALUE) < v.second) potMarks[pot] = v
+            if ((potMarks[pot]?.second ?: Long.MIN_VALUE) < v.second) { potMarks[pot] = v; potKeys[pot] = Gaps.anchorKey(bank, tail) }
         }
         return (potMarks.keys + pots.keys).distinct().filter { Gaps.eligible(s, me, Gaps.bankOfPot(it)) }.sorted().map { pot ->
             val list = pots[pot].orEmpty().sortedByDescending { it.at }
             val a = potMarks[pot]
-            Private(pot, privateBalance(a?.first, a?.second, list), a?.second, list)
+            val bank = Gaps.bankOfPot(pot)
+            val tail = pot.substringAfter(" ···", "").ifEmpty { null } ?: groups[bank]?.singleOrNull()
+            val prev = potKeys[pot]?.let { prevs[it] }
+            Private(pot, privateBalance(a?.first, a?.second, list), a?.second, list, bank, tail,
+                fix(a, prev) { m -> privateBalance(m.first, m.second, list) }, loose = bank in split && pot == bank)
         }
     }
 }
