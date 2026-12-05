@@ -183,7 +183,7 @@ class SyncEngine(
     /** 합류·복원 직후: 이 폰의 장부(기본 카테고리 제외)를 모두 올려 가구 장부와 합칩니다. */
     fun enqueueAll() {
         db.writableDatabase.transaction {
-            for (r in db.allEntities()) if (r.hlc != com.jeiel85.doran.core.Hlc.SEED) db.enqueue(this, r.type, r.id)
+            for (r in db.allEntities()) if (republishes(r.type, r.hlc)) db.enqueue(this, r.type, r.id)
         }
     }
 
@@ -329,6 +329,13 @@ class SyncEngine(
          * 이름·결제일·돈이 나가는 통장과 잔액 기준점이 다음 결제 때 초기화되고, 합치기로 지운 계좌가 되살아났어요. 가장 이른 HLC([Hlc.SEED])로
          * 바꿔 받으면 이미 있는 계좌(지운 것 포함)는 그대로 두고, 가구 키로 올라온 가족의 수정이 언제 오든 이깁니다.
          */
+        /**
+         * 합류·복원 뒤 다시 올릴 행([enqueueAll]): 기본 카테고리처럼 모든 폰에 같은 것(SEED)은 빼고, 보내는 가족 계좌([senderRow]로 SEED가 된
+         * 것)는 올립니다(#127 리뷰): 백업을 새 가구로 되살리면 링크 키 봉투가 없어, 올리지 않으면 뒤에 합류한 기기가 그 계좌를 못 받아요.
+         * SEED로 올라가니 다른 기기에 있는 계좌는 바꾸지 않습니다.
+         */
+        fun republishes(type: String, hlc: String): Boolean = hlc != Hlc.SEED || type == T.ACCOUNT
+
         fun senderRow(row: RemoteRow, viaLink: Boolean): RemoteRow =
             if (viaLink && row.type == T.ACCOUNT) row.copy(hlc = Hlc.SEED) else row
  private const val TAG = "Sync" }

@@ -26,4 +26,10 @@ class SenderRowTest {
         assertSame(acc, SyncEngine.senderRow(acc, viaLink = false))
         assertSame(txn, SyncEngine.senderRow(txn, viaLink = true))
     }
+
+    @Test fun restoredSenderAccountsAreRepublishedButDefaultCategoriesAreNot() {
+        assertEquals(true, SyncEngine.republishes(T.ACCOUNT, Hlc.SEED))
+        assertEquals(false, SyncEngine.republishes(T.CATEGORY, Hlc.SEED))
+        assertEquals(true, SyncEngine.republishes(T.TXN, h))
+    }
 }
