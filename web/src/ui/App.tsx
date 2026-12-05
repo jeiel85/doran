@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef, useState } from "preact/hooks";
 import { SealKey, unb64 } from "../crypto/crypto";
-import { MIN_PASSWORD, type Secrets, type Vault, lockSecrets, unlockSecrets } from "../crypto/vault";
+import { MIN_PASSWORD, type Secrets, type Vault, lockSecrets, noteUnlock, unlockSecrets, waitLeft } from "../crypto/vault";
 import { Relay } from "../relay/relay";
 import { Engine, tabLink } from "../sync/engine";
 import { JoinError, attachTo, claimInvite, detach, takeInviteFromUrl } from "../sync/join";
@@ -169,11 +169,25 @@ function Lock({ vault, onUnlock, onReset }: { vault: Vault; onUnlock: (s: Secret
   const [resetAsk, setResetAsk] = useState(false);
   const submit = async (e: Event) => {
     e.preventDefault();
+    // 연달아 틀리면 잠시 기다리게 합니다(#112).
+    const wait = waitLeft();
+    if (wait > 0) { setErr(`여러 번 틀려서 ${Math.ceil(wait / 1000)}초 뒤에 다시 넣을 수 있어요.`); return; }
     setBusy(true);
     setErr(null);
-    const s = await unlockSecrets(vault, pw);
-    if (!s) { setErr("비밀번호가 맞지 않아요."); setBusy(false); return; }
-    try { await onUnlock(s, pw); } catch (x) { setErr(`열지 못했어요 (${x instanceof Error ? x.message : String(x)})`); setBusy(false); }
+    try {
+      const s = await unlockSecrets(vault, pw);
+      noteUnlock(s !== null);
+      if (!s) {
+        const next = waitLeft();
+        setErr(next > 0 ? `비밀번호가 맞지 않아요. ${Math.ceil(next / 1000)}초 뒤에 다시 넣을 수 있어요.` : "비밀번호가 맞지 않아요.");
+        setBusy(false);
+        return;
+      }
+      await onUnlock(s, pw);
+    } catch (x) {
+      setErr(`열지 못했어요 (${x instanceof Error ? x.message : String(x)})`);
+      setBusy(false);
+    }
   };
   return (
     <div class="gate">

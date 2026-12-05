@@ -76,6 +76,8 @@ fun SettingsScreen(nav: Nav) {
     var dialog by remember { mutableStateOf<String?>(null) }
     var pendingUri by remember { mutableStateOf<Uri?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
+    // 되살리기 뒤 이 폰에서 지운 내역(#120): 백업에는 있지만 그대로는 돌아오지 않아 따로 묻습니다.
+    var revive by remember { mutableStateOf<List<com.jeiel85.doran.data.RemoteRow>>(emptyList()) }
 
     val backupTo = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if (uri != null) { pendingUri = uri; dialog = "backupPw" }
@@ -296,7 +298,10 @@ fun SettingsScreen(nav: Nav) {
                         try {
                             if (restore) {
                                 val r = Backup.restore(context, uri, pw.toCharArray())
-                                message = "되살렸어요: 내역 ${r.txns}건 (백업 ${Fmt.full(r.at)})"
+                                // 실제로 들어간 건수만 알립니다(#120): 이 폰에서 더 나중에 고치거나 지운 것은 들어가지 않아요.
+                                message = if (r.txns > 0) "되살렸어요: 새로 들어온 내역 ${r.txns}건 (백업 ${Fmt.full(r.at)})"
+                                    else "이 폰에 이미 다 있어서 새로 들어온 내역이 없어요 (백업 ${Fmt.full(r.at)})"
+                                revive = r.deletedHere
                             } else {
                                 Backup.export(context, uri, pw.toCharArray())
                                 message = "백업 파일을 저장했어요. 안전한 곳(구글 드라이브 등)에 두세요"
@@ -315,6 +320,19 @@ fun SettingsScreen(nav: Nav) {
                 dismissButton = { TextButton({ dialog = null }, enabled = !busy) { Text("취소") } })
         }
     }
+    if (revive.isNotEmpty()) AlertDialog(onDismissRequest = { revive = emptyList() }, containerColor = P.c.bg,
+        title = { Text("이 폰에서 지운 내역 ${revive.size}건이 백업에 있어요") },
+        text = { Text("백업 뒤에 지운 내역이라 그대로는 돌아오지 않았어요. 되살리면 가족 폰에도 다시 보여요.",
+            style = MaterialTheme.typography.bodySmall, color = P.c.inkSoft) },
+        confirmButton = { TextButton({
+            val rows = revive
+            revive = emptyList()
+            scope.launch {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Backup.revive(rows) }
+                message = "지운 내역 ${rows.size}건을 되살렸어요"
+            }
+        }) { Text("되살리기") } },
+        dismissButton = { TextButton({ revive = emptyList() }) { Text("그대로 두기") } })
 }
 
 @Composable

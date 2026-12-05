@@ -5,6 +5,7 @@ import { relative } from "../core/fmt";
 import type { Secrets } from "../crypto/vault";
 import { PC_SELF, period } from "../ledger/stats";
 import { ledgerSheets, xlsxFiles, zip } from "../ledger/xlsx";
+import { clearSyncErrors, syncErrors } from "../sync/engine";
 import type { Ctx } from "./Main";
 
 export function SettingsView({ ctx, secrets, mine, setMine, onDisconnect }: {
@@ -46,6 +47,8 @@ export function SettingsView({ ctx, secrets, mine, setMine, onDisconnect }: {
         </dl>
       </div>
 
+      <SyncErrors />
+
       <div class="card">
         <h3>한 달 시작일</h3>
         <p class="muted small">이 PC의 화면(내역·달력·통계·예산·엑셀)에만 써요. 폰마다 따로 정하는 것과 같아요.</p>
@@ -84,5 +87,21 @@ export function SettingsView({ ctx, secrets, mine, setMine, onDisconnect }: {
         )}
       </div>
     </section>
+  );
+}
+
+/** 최근 동기화 오류(#112): 알약에서 사라진 뒤에도 무엇이 언제 실패했는지 봅니다. 없으면 보이지 않습니다. */
+function SyncErrors() {
+  const [list, setList] = useState(syncErrors);
+  if (list.length === 0) return null;
+  return (
+    <div class="card">
+      <h3>최근 동기화 오류</h3>
+      <p class="muted small">이 PC에서 동기화가 실패한 기록이에요(최근 {list.length}건). 계속 실패하면 이 내용을 알려 주세요.</p>
+      <ul class="errors">
+        {list.map((e) => <li key={`${e.at}`}><span class="muted small">{relative(e.at)}</span> {e.message}</li>)}
+      </ul>
+      <button class="btn small" onClick={() => { clearSyncErrors(); setList([]); }}>기록 지우기</button>
+    </div>
   );
 }

@@ -102,6 +102,8 @@ data class Member(
 ) {
     val isSender get() = role == "sender"
     val sharesPicked get() = share == SHARE_PICKED
+    /** [before]에는 없고 지금 붙은 PC 기기 id(#115, PC 연결 알림). */
+    fun newWebDevicesSince(before: Member?): List<String> = webDeviceIds.filter { it !in (before?.webDeviceIds ?: emptyList()) }
     /** 이 카드사·은행의 알림을 가계부에 올리는지. */
     fun shares(issuer: String): Boolean = !sharesPicked || shareIssuers.any { com.jeiel85.doran.capture.Issuers.same(it, issuer) }
     fun json(): JSONObject = JSONObject().put("name", name).put("role", role).put("color", color)

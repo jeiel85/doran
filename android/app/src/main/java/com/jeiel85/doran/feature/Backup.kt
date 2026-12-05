@@ -41,7 +41,27 @@ object Backup {
 
     class WrongPassword : Exception("비밀번호가 맞지 않아요")
 
-    data class Summary(val entities: Int, val txns: Int, val at: Long)
+    /**
+     * 되살린 결과(#120): [txns]는 실제로 이 폰 장부에 들어간 내역 수(백업 파일 안의 수가 아님 — 이 폰에서 더 나중에 고치거나 지운 것은
+     * 더 최근 것이 남아 들어가지 않습니다). [deletedHere]는 이 폰에서 백업 뒤에 지운 내역의 백업 속 모습: 물어서 [revive]로 되살립니다.
+     */
+    data class Summary(val entities: Int, val txns: Int, val at: Long, val deletedHere: List<RemoteRow> = emptyList())
+
+    /**
+     * 백업의 내역 중 이 폰에서 그 뒤에 지운 것(#120): 백업에서는 살아 있고, 이 폰의 행은 지운 표시이며 더 늦은 것. 되살리기의 "더 최근 것이 남음"
+     * 규칙 때문에 그대로는 돌아오지 않으니 따로 물어봅니다. [local]은 (종류, id) → (HLC, 지움 여부).
+     */
+    fun deletedHere(rows: List<RemoteRow>, local: (String, String) -> Pair<String, Boolean>?): List<RemoteRow> =
+        rows.filter { r ->
+            r.type == "txn" && !r.deleted && r.json != null &&
+                local(r.type, r.id)?.let { (h, deleted) -> deleted && h > r.hlc } == true
+        }
+
+    /** [deletedHere]로 고른 내역을 새 시각으로 다시 씁니다(가족 폰에도 다시 보임). */
+    fun revive(rows: List<RemoteRow>) {
+        Hub.ledger.putAll(rows.mapNotNull { r -> r.json?.let { Triple(r.type, r.id, it) } })
+        Hub.requestSync()
+    }
 
     /**
      * 복원: 백업의 엔티티를 HLC 기준으로 합칩니다(더 새것이 이김). 키 고리도 되살리고, 가구는 서버에 새로 만들어
@@ -70,7 +90,8 @@ object Backup {
             keys.remove("spaceId")
             Hub.identity.importKeys(keys)
         }
-        Hub.ledger.applyRemote(rows)
+        val deleted = deletedHere(rows) { t, id -> Hub.db.entity(t, id)?.let { it.hlc to it.deleted } }
+        val changes = Hub.ledger.applyRemote(rows)
         o.optJSONArray("rules")?.let { a ->
             Hub.local.importRules((0 until a.length()).mapNotNull { runCatching { com.jeiel85.doran.data.ForwardRule.from(a.getJSONObject(it)) }.getOrNull() })
         }
@@ -80,6 +101,6 @@ object Backup {
         o.optJSONObject("privateBanks")?.let { Hub.capture.importPrivate(it) }
         Hub.sync.enqueueAll()
         Hub.requestSync()
-        Summary(rows.size, rows.count { it.type == "txn" && !it.deleted }, o.optLong("at"))
+        Summary(rows.size, changes.count { it.type == "txn" && it.after != null }, o.optLong("at"), deleted)
     }
 }

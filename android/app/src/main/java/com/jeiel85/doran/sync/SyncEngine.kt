@@ -9,6 +9,7 @@ import com.jeiel85.doran.data.Identity
 import com.jeiel85.doran.data.Ledger
 import com.jeiel85.doran.data.RemoteRow
 import com.jeiel85.doran.data.transaction
+import com.jeiel85.doran.core.Hlc
 import com.jeiel85.doran.model.T
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -182,7 +183,7 @@ class SyncEngine(
     /** 합류·복원 직후: 이 폰의 장부(기본 카테고리 제외)를 모두 올려 가구 장부와 합칩니다. */
     fun enqueueAll() {
         db.writableDatabase.transaction {
-            for (r in db.allEntities()) if (r.hlc != com.jeiel85.doran.core.Hlc.SEED) db.enqueue(this, r.type, r.id)
+            for (r in db.allEntities()) if (republishes(r.type, r.hlc)) db.enqueue(this, r.type, r.id)
         }
     }
 
@@ -239,14 +240,17 @@ class SyncEngine(
         }
     }
 
-    private data class Opened(val row: RemoteRow, val viaLink: com.jeiel85.doran.model.Link?)
+    private data class Opened(val row: RemoteRow, val viaLink: com.jeiel85.doran.model.Link?, val late: Boolean = false)
 
     /** kid로 키를 고르고 열어 봅니다. 링크 키로 연 op는 보낸 가족에게 허락된 것만 받습니다(아래 allowed). */
     private fun open(space: String, ek: String, env: String): Opened? {
         val kid = Crypto.kidOf(env) ?: return null
         val hk = identity.householdKey
         val pk = identity.personalKey
-        val link = ledger.value.links.values.firstOrNull { !it.revoked && Crypto.kid(Crypto.unb64(it.key)) == kid }
+        // 끊은 링크의 키로도 엽니다(#119): 끊기 전에 보낸 내역은 남는데(D-22), 끊은 뒤 합류한 기기가 그 봉투를 못 열어 합계가 달랐어요.
+        // 끊은 뒤에 쓴 봉투는 받지 않습니다(#127 리뷰): 중계에서 빼지 못한 채 끊으면(기기 목록을 못 받았거나 빼기 실패) 보내는 폰이
+        // 계속 올릴 수 있어요. 끊은 시각은 링크 행의 HLC(끊을 때 새로 씀)입니다.
+        val link = ledger.value.links.values.firstOrNull { Crypto.kid(Crypto.unb64(it.key)) == kid }
         val key = when {
             hk != null && Crypto.kid(hk) == kid -> hk
             pk != null && Crypto.kid(pk) == kid -> pk
@@ -260,12 +264,15 @@ class SyncEngine(
         if (Crypto.entityKey(key, type, id) != ek) return null
         val deleted = o.optBoolean("d")
         val v = if (deleted || o.isNull("v")) null else o.getJSONObject("v")
-        return Opened(RemoteRow(type, id, o.getString("h"), deleted, v), link)
+        val h = o.getString("h")
+        val late = link != null && link.revoked && !sentBeforeRevoke(h, ledger.row(T.LINK, link.id)?.hlc)
+        return Opened(senderRow(RemoteRow(type, id, h, deleted, v), link != null), link, late)
     }
 
     /** 보낸 가족(sender)이 링크 키로 올릴 수 있는 것: 자기 이름으로 된 거래와 자기 카드 계좌뿐. */
     private fun allowed(o: Opened): Boolean {
         val link = o.viaLink ?: return true
+        if (o.late) return false
         val v = o.row.json ?: return false
         return when (o.row.type) {
             T.TXN -> v.optString("memberId") == link.memberId && !v.optBoolean("private")
@@ -320,5 +327,23 @@ class SyncEngine(
         sink += ledger.applyRemote(rows) { tx -> done.forEach { db.removePending(tx, it) } }
     }
 
-    companion object { private const val TAG = "Sync" }
+    companion object {
+        /**
+         * 보내는 가족 폰이 링크 키로 올린 계좌는 '없을 때만 만들기'(#118): 결제마다 기본값 계좌를 새 HLC로 함께 보내서, 가족이 고친
+         * 이름·결제일·돈이 나가는 통장과 잔액 기준점이 다음 결제 때 초기화되고, 합치기로 지운 계좌가 되살아났어요. 가장 이른 HLC([Hlc.SEED])로
+         * 바꿔 받으면 이미 있는 계좌(지운 것 포함)는 그대로 두고, 가구 키로 올라온 가족의 수정이 언제 오든 이깁니다.
+         */
+        /**
+         * 합류·복원 뒤 다시 올릴 행([enqueueAll]): 기본 카테고리처럼 모든 폰에 같은 것(SEED)은 빼고, 보내는 가족 계좌([senderRow]로 SEED가 된
+         * 것)는 올립니다(#127 리뷰): 백업을 새 가구로 되살리면 링크 키 봉투가 없어, 올리지 않으면 뒤에 합류한 기기가 그 계좌를 못 받아요.
+         * SEED로 올라가니 다른 기기에 있는 계좌는 바꾸지 않습니다.
+         */
+        fun republishes(type: String, hlc: String): Boolean = hlc != Hlc.SEED || type == T.ACCOUNT
+
+        /** 끊은 링크 키로 연 봉투 [h]가 끊기([linkHlc], 링크 행의 HLC) 전에 쓴 것인지. 링크 행이 없으면 받지 않습니다. */
+        fun sentBeforeRevoke(h: String, linkHlc: String?): Boolean = linkHlc != null && h <= linkHlc
+
+        fun senderRow(row: RemoteRow, viaLink: Boolean): RemoteRow =
+            if (viaLink && row.type == T.ACCOUNT) row.copy(hlc = Hlc.SEED) else row
+ private const val TAG = "Sync" }
 }

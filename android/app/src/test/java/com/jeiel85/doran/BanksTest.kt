@@ -410,4 +410,34 @@ class BanksTest {
         assertFalse(Banks.sameNotice(100_000L to at(0), 100_000L to at(60)))
         assertFalse(Banks.sameNotice(100_000L to at(0), 90_000L to at(1)))
     }
+
+    @Test fun balanceMemoryKeepsTheMatchBeforeIt() {
+        val m0 = Banks.nextMark(null, 100_000, at(0))!!
+        assertNull(m0.prev)
+        // 다른 잔액 → 그 전 기억이 됨
+        val m1 = Banks.nextMark(m0, 90_000, at(30))!!
+        assertEquals(100_000L to at(0), m1.prev)
+        // 같은 알림(문자·앱 함께) → 그 전 기억을 이어받음
+        val m2 = Banks.nextMark(m1, 90_000, at(31))!!
+        assertEquals(100_000L to at(0), m2.prev)
+        // 시간이 지나 같은 잔액이 다시 옴 → 새 맞춤(#124 리뷰)
+        assertEquals(90_000L to at(31), Banks.nextMark(m2, 90_000, at(120))!!.prev)
+        // 더 이른 알림이 늦게 오면 그대로 둠
+        assertNull(Banks.nextMark(m2, 1, at(10)))
+    }
+
+    @Test fun sharedAccountsRememberThePreviousAnchorOnlyForANewMatch() {
+        assertEquals(50_000L to at(0), Banks.prevAnchor(50_000, at(0), 45_000, at(20)))
+        assertNull(Banks.prevAnchor(50_000, at(0), 50_000, at(1)))   // 같은 알림
+        assertNull(Banks.prevAnchor(50_000, at(0), 45_000, at(0)))   // 시각 그대로
+        assertNull(Banks.prevAnchor(null, null, 45_000, at(20)))      // 그 전 기준점 없음
+        assertEquals(50_000L to at(0), Banks.prevAnchor(50_000, at(0), 50_000, at(60))) // 우연히 같은 잔액
+    }
+
+    @Test fun aNewPcIsNoticedOnce() {
+        val before = Member(me, "남편", webDeviceIds = listOf("pc1"))
+        assertEquals(listOf("pc2"), before.copy(webDeviceIds = listOf("pc1", "pc2")).newWebDevicesSince(before))
+        assertEquals(emptyList<String>(), before.newWebDevicesSince(before))
+        assertEquals(listOf("pc1"), before.newWebDevicesSince(null))
+    }
 }

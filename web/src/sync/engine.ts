@@ -3,7 +3,7 @@
  * 엔티티마다 HLC가 가장 큰 것을 씁니다(DECISIONS.md D-2). 고칠 때는 받은 JSON 위에 고친 칸만 덮어써 웹이 모르는
  * 필드를 지키고, 가구 키로 봉해 올립니다. 개인 키(나만 보는 용돈, D-7)는 PC에 없어 그 내역은 풀지 않고 둡니다.
  */
-import { Hlc } from "../core/hlc";
+import { Hlc, SEED as HLC_SEED } from "../core/hlc";
 import { SealKey, b64, fromUtf8, kidOf, opAad, randomBytes, unb64, utf8 } from "../crypto/crypto";
 import { ALL_TYPES, type Json, type Link, T } from "../ledger/model";
 import { LedgerState, type Row } from "../ledger/state";
@@ -15,7 +15,45 @@ export interface Session { spaceId: string; installId: string; deviceId: string;
 export type SyncPhase = "idle" | "syncing" | "offline" | "removed" | "error";
 export interface SyncStatus { phase: SyncPhase; lastOk: number | null; pending: number; message?: string }
 
-interface Opened { row: Row; viaLink: Link | null }
+/** 동기화 오류 기록 하나(#112: 화면 알약에만 남아 사용자가 말하기 전엔 알 수 없었음). */
+export interface SyncError { at: number; message: string }
+const ERRORS_KEY = "doran.syncErrors";
+const ERRORS_MAX = 20;
+
+/** 이 PC에 남긴 최근 동기화 오류(최근 것이 앞). 가계부 내용은 들어가지 않고 오류 문구만 둡니다. */
+export function syncErrors(storage: Pick<Storage, "getItem"> = localStorage): SyncError[] {
+  try {
+    const a = JSON.parse(storage.getItem(ERRORS_KEY) ?? "[]");
+    return Array.isArray(a) ? a.filter((e) => typeof e?.at === "number" && typeof e?.message === "string") : [];
+  } catch { return []; }
+}
+
+export function noteSyncError(message: string, at = Date.now(), storage: Pick<Storage, "getItem" | "setItem"> = localStorage) {
+  const prev = syncErrors(storage);
+  // 같은 오류가 이어지면 한 줄로(시각만 새로).
+  const rest = prev[0]?.message === message ? prev.slice(1) : prev;
+  try { storage.setItem(ERRORS_KEY, JSON.stringify([{ at, message }, ...rest].slice(0, ERRORS_MAX))); } catch { /* 저장소가 꽉 참: 기록만 빠짐 */ }
+}
+
+export function clearSyncErrors(storage: Pick<Storage, "removeItem"> = localStorage) { storage.removeItem(ERRORS_KEY); }
+
+/**
+ * 보내는 가족 폰이 링크 키로 올린 계좌는 '없을 때만 만들기'(#118, 폰 SyncEngine.senderRow와 같음): 결제마다 기본값 계좌를 새 HLC로
+ * 함께 보내 가족이 고친 계좌가 초기화되고 지운 계좌가 되살아났어요. 가장 이른 HLC로 받아 이미 있는 계좌는 그대로 두고 가족의 수정이 이기게 합니다.
+ */
+export function senderRow(row: Row, viaLink: boolean): Row {
+  return viaLink && row.type === T.ACCOUNT ? { ...row, h: HLC_SEED } : row;
+}
+
+/**
+ * 끊은 링크 키로 연 봉투 [h]가 끊기(링크 행의 HLC, 끊을 때 새로 씀) 전에 쓴 것인지(#127 리뷰, 폰 SyncEngine.sentBeforeRevoke와 같음).
+ * 중계에서 빼지 못한 채 끊으면 보내는 폰이 계속 올릴 수 있어, 끊은 뒤에 쓴 봉투는 받지 않습니다.
+ */
+export function sentBeforeRevoke(h: string, linkHlc: string | undefined): boolean {
+  return linkHlc !== undefined && h <= linkHlc;
+}
+
+interface Opened { row: Row; viaLink: Link | null; late: boolean }
 
 /**
  * 같은 PC의 다른 탭과 새로 저장한 봉투를 나누는 통로(#112). 탭들은 IndexedDB(봉투·커서·outbox)를 같이 쓰지만 장부는 탭마다
@@ -92,7 +130,12 @@ export class Engine {
 
   subscribe(fn: () => void) { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; }
   private emit() { for (const fn of this.listeners) fn(); }
-  private setStatus(p: Partial<SyncStatus>) { this.status = { ...this.status, ...p }; this.emit(); }
+  private setStatus(p: Partial<SyncStatus>) {
+    // 저장소가 없는 곳(시험·사생활 모드)에서는 기록만 빠집니다.
+    if (p.phase === "error" && p.message) { try { noteSyncError(p.message); } catch { /* 기록 못 함 */ } }
+    this.status = { ...this.status, ...p };
+    this.emit();
+  }
 
   /** PC에 저장해 둔 봉투로 장부를 엽니다(서버에 닿지 않아도 됨). */
   async load() {
@@ -110,13 +153,15 @@ export class Engine {
     if ((await key.entityKey(o.t, o.id)) !== op.ek) return null;
     const deleted = o.d === true;
     const json = deleted || !o.v ? null : o.v;
-    return { row: { type: o.t, id: o.id, h: o.h, deleted, json }, viaLink: link };
+    const late = link !== null && link.revoked && !sentBeforeRevoke(o.h, this.rows.get(`${T.LINK}:${link.id}`)?.h);
+    return { row: senderRow({ type: o.t, id: o.id, h: o.h, deleted, json }, link !== null), viaLink: link, late };
   }
 
   /** 보낸 가족이 링크 키로 올릴 수 있는 것: 자기 이름으로 된 공유 거래와 자기 카드 계좌뿐(SyncEngine.allowed). */
   private allowed(o: Opened): boolean {
     const link = o.viaLink;
     if (!link) return true;
+    if (o.late) return false;
     const v = o.row.json;
     if (!v) return false;
     if (o.row.type === T.TXN) return v.memberId === link.memberId && v.private !== true;
@@ -125,15 +170,16 @@ export class Engine {
   }
 
   private async refreshLinkKeys() {
+    // 끊은 링크의 키로도 엽니다(#119): 끊기 전에 보낸 내역은 남는데(D-22), 끊은 뒤 연결한 PC가 그 봉투를 못 열어 합계가 달랐어요.
     for (const l of this.state.links.values()) {
-      if (l.revoked || !l.key) continue;
+      if (!l.key) continue;
       const raw = unb64(l.key);
       const key = await SealKey.of(raw);
       if (!this.linkKeys.has(key.kid)) this.linkKeys.set(key.kid, { key, link: l });
     }
     for (const [kid, v] of this.linkKeys) {
       const cur = this.state.links.get(v.link.id);
-      if (!cur || cur.revoked) this.linkKeys.delete(kid);
+      if (!cur) this.linkKeys.delete(kid);
       else v.link = cur;
     }
   }
@@ -178,7 +224,7 @@ export class Engine {
       if (!o) { still.push(op); continue; }
       if (this.allowed(o)) viaLinks = this.apply(o.row) || viaLinks;
     }
-    // 개인 키 봉투(나만 보는 용돈)와 끊긴 링크의 봉투는 열지 못한 채 남습니다.
+    // 개인 키 봉투(나만 보는 용돈)는 열지 못한 채 남습니다.
     this.unopened = still;
     if (viaLinks) this.state = new LedgerState(this.rows.values());
     if (changed || viaLinks) this.emit();

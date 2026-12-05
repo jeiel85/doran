@@ -38,6 +38,7 @@ object Hooks {
     /** 동기화로 받은 것 중 다른 사람이 자동으로 기록한 새 거래는 알리고 "새 내역"으로 표시합니다. */
     fun onRemote(context: Context, changes: List<Change>) {
         notifyShareChanges(context, changes)
+        notifyNewPcs(context, changes)
         val s = Hub.ledger.value
         val mine = Hub.identity.installId
         val fresh = changes.filter { it.type == T.TXN && it.before == null && it.after != null }
@@ -63,6 +64,22 @@ object Hooks {
         for (t in recent) {
             val text = FamilyAlert.of(now, t)
             Notifier.familyTxn(context, t.id, text.title, text.body)
+        }
+    }
+
+    /**
+     * PC 웹이 연결되면(구성원의 `webDeviceIds`에 새 기기가 생기면) 알립니다(#115): 'PC에서 보기'로 링크를 보내고 화면을 떠나면 PC가
+     * 연결됐는지 가족 화면 기기 목록에서만 알 수 있었어요. 중계의 "새 기기" 깨우기는 폰과 PC를 가리지 않아 여기서 따로 알립니다.
+     */
+    private fun notifyNewPcs(context: Context, changes: List<Change>) {
+        for (c in changes) {
+            // 처음 받는 구성원(이 폰이 막 합류함)은 이미 있던 PC라 알리지 않습니다.
+            if (c.type != T.MEMBER || c.before == null || c.after == null) continue
+            val after = Member.from(c.id, c.after)
+            val added = after.newWebDevicesSince(Member.from(c.id, c.before))
+            if (added.isEmpty()) continue
+            Notifier.system(context, 5003, "${after.name}님의 PC가 연결됐어요",
+                "둥지 PC에서 가계부를 볼 수 있어요. 내가 연결한 게 아니라면 가족 화면에서 내보내세요")
         }
     }
 
