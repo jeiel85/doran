@@ -164,6 +164,17 @@ object Banks {
      * [balance]는 기억 하나로 지금 잔액을 세는 함수(나만 보는 통장은 [privateBalance], 가계부 통장은 `Stats.balance`).
      * 둘 중 하나가 없거나 순서가 거꾸로면 null.
      */
+    /**
+     * 새 잔액 기억 [next]가 지금 기억 [cur]과 같은 알림인지(문자·앱 푸시가 같은 거래를 함께 알림): 같은 잔액이고 [SAME_NOTICE] 안.
+     * 같은 알림이면 그 전 기억을 그대로 두고, 아니면(시간이 지나 같은 잔액이 다시 온 것도) 지금 기억이 그 전 기억이 됩니다(#124 리뷰 —
+     * 금액만 보면 놓친 입금으로 잔액이 우연히 같아진 맞춤의 차이를 잃었음).
+     */
+    fun sameNotice(cur: Pair<Long, Long>, next: Pair<Long, Long>): Boolean =
+        cur.first == next.first && kotlin.math.abs(cur.second - next.second) <= SAME_NOTICE
+
+    /** [sameNotice]의 시간 폭. */
+    const val SAME_NOTICE = 3 * 60_000L
+
     fun fix(cur: Pair<Long, Long>?, prev: Pair<Long, Long>?, balance: (Pair<Long, Long>) -> Long?): Long? {
         if (cur == null || prev == null || prev.second >= cur.second) return null
         val a = balance(cur) ?: return null

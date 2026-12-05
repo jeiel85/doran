@@ -403,4 +403,11 @@ class BanksTest {
         val fix = Banks.fix(45_000L to at(20), 50_000L to at(0)) { (b, t) -> Stats.balance(s, a.copy(anchor = b, anchorAt = t)) }
         assertEquals(5_000L, fix)
     }
+
+    @Test fun aLaterEqualBalanceIsANewMatchNotTheSameNotice() {
+        // 문자·앱 푸시가 같은 거래를 함께 알리면 같은 알림, 시간이 지나 우연히 같은 잔액이 오면 새 맞춤(#124 리뷰)
+        assertTrue(Banks.sameNotice(100_000L to at(0), 100_000L to at(2)))
+        assertFalse(Banks.sameNotice(100_000L to at(0), 100_000L to at(60)))
+        assertFalse(Banks.sameNotice(100_000L to at(0), 90_000L to at(1)))
+    }
 }

@@ -467,6 +467,13 @@ fun AccountEditScreen(aid: String?, nav: Nav) {
         com.jeiel85.doran.logic.Gaps.eligible(s, it, privateBank)
     } == true
     val asMine = mine && canMine
+    // 이미 끝자리로 나눈 은행이면 끝자리 없는 잔액은 어느 통장 것인지 몰라 쓰이지 않으니(D-45) 끝자리를 받아야 합니다(#124 리뷰).
+    val splitBank by androidx.compose.runtime.produceState(false, asMine, privateBank) {
+        value = asMine && privateBank != null && kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            mineBanks().any { it.p.bankName == privateBank && it.p.bank != privateBank }
+        }
+    }
+    val needsTail = asMine && splitBank && tail.none(Char::isDigit)
     // 체크카드는 예전부터 잔액을 세던 체크카드(통장처럼 쓰던 것)일 때만 잔액 칸을 보여 줍니다(D-29). 다른 종류에서 체크카드로 바꾸면
     // 잔액을 세지 않고, 저장할 때 남아 있던 기준 잔액(신용카드에 알림 '잔액'으로 적힌 연결 통장 잔액 등)을 지웁니다(#59 리뷰).
     val trackedCheck = o != null && o.type == AccountType.CHECK && Stats.keepsBalance(o)
@@ -476,7 +483,7 @@ fun AccountEditScreen(aid: String?, nav: Nav) {
         if (o != null) IconButton(onClick = { merging = true }) { Icon(Icons.Rounded.MergeType, "다른 계좌와 합치기", tint = P.c.ink) }
         if (o != null) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Rounded.DeleteOutline, "지우기", tint = P.c.danger) }
     }, bottom = {
-        PrimaryButton("저장", enabled = if (asMine) balance.toLongOrNull() != null else name.isNotBlank()) {
+        PrimaryButton("저장", enabled = if (asMine) balance.toLongOrNull() != null && !needsTail else name.isNotBlank()) {
             val now = System.currentTimeMillis()
             if (asMine && privateBank != null) {
                 // 가족에게 보내지 않고 이 폰에만: 잔액 기억과 이름·아이콘(D-46). 다음 잔액 알림이 오면 그것으로 맞춰요.
@@ -530,6 +537,8 @@ fun AccountEditScreen(aid: String?, nav: Nav) {
                         privateBank == null -> "아래 '카드사·은행'에 은행 이름(예: KB국민은행)을 적으면 고를 수 있어요"
                         else -> "이 은행 알림은 가족과 나누고 있어 나만 볼 수 없어요. 가족 화면의 내 '공유 범위'에서 이 은행을 빼면 돼요"
                     }, Icons.Rounded.VisibilityOff, P.c.apricot, asMine, enabled = canMine) { mine = it }
+                if (needsTail) Text("이 은행은 통장을 끝자리로 나눠 보고 있어요. 아래 '계좌번호 끝자리'를 적어야 이 통장의 잔액으로 셀 수 있어요.",
+                    style = MaterialTheme.typography.bodySmall, color = P.c.apricot, modifier = Modifier.padding(start = 8.dp, top = 4.dp))
             }
             Spacer(Modifier.height(14.dp))
             if (type == AccountType.CARD) {

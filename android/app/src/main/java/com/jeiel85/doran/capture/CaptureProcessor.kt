@@ -749,8 +749,8 @@ class CaptureProcessor(
     }
 
     /**
-     * 나만 보는 통장의 잔액 기억 하나를 덮어씁니다(더 늦은 것만). 잔액이 달라지면 그 전 기억을 함께 남겨 두어 맞춤이 기록과 얼마나
-     * 달랐는지([com.jeiel85.doran.logic.Banks.fix], D-46) 셀 수 있게 합니다. 같은 잔액이 다시 오면(같은 거래를 문자와 앱이 함께 알림) 그 전 기억은 그대로 둡니다.
+     * 나만 보는 통장의 잔액 기억 하나를 덮어씁니다(더 늦은 것만). 같은 알림이 아니면 그 전 기억을 함께 남겨 두어 맞춤이 기록과 얼마나
+     * 달랐는지([com.jeiel85.doran.logic.Banks.fix], D-46) 셀 수 있게 합니다. 같은 알림([com.jeiel85.doran.logic.Banks.sameNotice] — 문자와 앱이 함께 알림)이면 그 전 기억은 그대로 둡니다.
      */
     @Synchronized
     private fun writePrivateAnchor(key: String, balance: Long, at: Long) {
@@ -759,7 +759,8 @@ class CaptureProcessor(
         if (cur != null && cur.optLong("at") > at) return
         val next = JSONObject().put("b", balance).put("at", at)
         if (cur != null) {
-            if (cur.optLong("b") != balance) next.put("pb", cur.optLong("b")).put("pat", cur.optLong("at"))
+            if (!com.jeiel85.doran.logic.Banks.sameNotice(cur.optLong("b") to cur.optLong("at"), balance to at))
+                next.put("pb", cur.optLong("b")).put("pat", cur.optLong("at"))
             else if (cur.has("pb")) next.put("pb", cur.optLong("pb")).put("pat", cur.optLong("pat"))
         }
         o.put(key, next)
@@ -786,25 +787,29 @@ class CaptureProcessor(
 
     /**
      * 가계부 통장의 잔액 기준점을 바꾸기 전 기준점을 이 폰에 남깁니다(D-46): 통장 화면이 "알림 잔액으로 맞춤 ±N원"을 보여 주려고.
-     * 같은 잔액으로 시각만 바뀌면 그 전 것을 그대로 둡니다. 계좌는 가족과 나누지만 이 기억은 그 맞춤을 한 이 폰에만 있습니다.
+     * 같은 알림([com.jeiel85.doran.logic.Banks.sameNotice])이면 그 전 것을 그대로 둡니다. 계좌는 가족과 나누지만 이 기억은 그 맞춤을 한 이 폰에만 있습니다.
      */
     @Synchronized
     fun rememberAnchor(old: Account, new: Account) {
         val b = old.anchor ?: return
         val at = old.anchorAt ?: return
-        if (new.anchorAt == null || new.anchorAt == at || new.anchor == b) return
+        val nb = new.anchor ?: return
+        val nat = new.anchorAt ?: return
+        if (nat == at || com.jeiel85.doran.logic.Banks.sameNotice(b to at, nb to nat)) return
         val o = db.kv(ANCHOR_PREVS_KEY)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
         o.put(old.id, JSONObject().put("b", b).put("at", at))
         db.setKv(ANCHOR_PREVS_KEY, o.toString())
     }
 
     /**
-     * 백업(D-46)에 넣을 나만 보는 통장의 이 폰 기억: 이름·아이콘([PRIVATE_LOOKS_KEY])과 잔액 기억([PRIVATE_BALANCES_KEY]). 손으로 더한
+     * 백업(D-46)에 넣을 나만 보는 통장의 이 폰 기억: 이름·아이콘([PRIVATE_LOOKS_KEY]), 잔액 기억([PRIVATE_BALANCES_KEY]), 남겨 둔 드나듦([PRIVATE_KEPT_KEY]). 손으로 더한
      * 통장은 알림이 없어 잔액 기억이 곧 그 통장이라 함께 넣습니다. 백업 파일은 비밀번호로 잠기고, 가족에게 가지 않습니다.
      */
     fun exportPrivate(): JSONObject = JSONObject()
         .put("looks", db.kv(PRIVATE_LOOKS_KEY)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject())
         .put("balances", db.kv(PRIVATE_BALANCES_KEY)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject())
+        // 기록하지 않은 카드값 출금·체크카드 결제 표시(#124 리뷰): 새 폰에는 알림 원문이 없어 이것 없이는 잔액이 달라집니다.
+        .put("kept", db.kv(PRIVATE_KEPT_KEY)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject())
 
     /** 복원: 이 폰에 없는 열쇠만 더하고, 잔액 기억은 더 늦은 것을 남깁니다. */
     @Synchronized
@@ -821,6 +826,10 @@ class CaptureProcessor(
                 if ((cur.optJSONObject(k)?.optLong("at") ?: Long.MIN_VALUE) < v.optLong("at")) cur.put(k, v)
             }
             db.setKv(PRIVATE_BALANCES_KEY, cur.toString())
+        }
+        o.optJSONObject("kept")?.let { src ->
+            val add = com.jeiel85.doran.logic.Banks.Kept.from(src.toString())
+            keepPrivate { k -> com.jeiel85.doran.logic.Banks.Kept(k.checks + add.checks, k.bills + add.bills) }
         }
     }
 
