@@ -70,10 +70,17 @@ export function unlockFails(storage: Pick<Storage, "getItem"> = localStorage): {
   return { n: 0, at: 0 };
 }
 
-export function noteUnlock(ok: boolean, now = Date.now(), storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> = localStorage) {
-  if (ok) { storage.removeItem(FAILS_KEY); return; }
-  const f = unlockFails(storage);
-  storage.setItem(FAILS_KEY, JSON.stringify({ n: f.n + 1, at: now }));
+/**
+ * 시도 결과를 남깁니다. 저장소가 가득 차는 등으로 남기지 못하면 false — 잠금 풀기는 막지 않고(기다리기만 빠짐) 그대로 이어 갑니다(#127 리뷰).
+ */
+export function noteUnlock(ok: boolean, now = Date.now(), storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> = localStorage): boolean {
+  try {
+    if (ok) storage.removeItem(FAILS_KEY);
+    else storage.setItem(FAILS_KEY, JSON.stringify({ n: unlockFails(storage).n + 1, at: now }));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** 지금부터 다음 시도까지 남은 시간(0이면 바로). */

@@ -174,15 +174,20 @@ function Lock({ vault, onUnlock, onReset }: { vault: Vault; onUnlock: (s: Secret
     if (wait > 0) { setErr(`여러 번 틀려서 ${Math.ceil(wait / 1000)}초 뒤에 다시 넣을 수 있어요.`); return; }
     setBusy(true);
     setErr(null);
-    const s = await unlockSecrets(vault, pw);
-    noteUnlock(s !== null);
-    if (!s) {
-      const next = waitLeft();
-      setErr(next > 0 ? `비밀번호가 맞지 않아요. ${Math.ceil(next / 1000)}초 뒤에 다시 넣을 수 있어요.` : "비밀번호가 맞지 않아요.");
+    try {
+      const s = await unlockSecrets(vault, pw);
+      noteUnlock(s !== null);
+      if (!s) {
+        const next = waitLeft();
+        setErr(next > 0 ? `비밀번호가 맞지 않아요. ${Math.ceil(next / 1000)}초 뒤에 다시 넣을 수 있어요.` : "비밀번호가 맞지 않아요.");
+        setBusy(false);
+        return;
+      }
+      await onUnlock(s, pw);
+    } catch (x) {
+      setErr(`열지 못했어요 (${x instanceof Error ? x.message : String(x)})`);
       setBusy(false);
-      return;
     }
-    try { await onUnlock(s, pw); } catch (x) { setErr(`열지 못했어요 (${x instanceof Error ? x.message : String(x)})`); setBusy(false); }
   };
   return (
     <div class="gate">

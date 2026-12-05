@@ -127,5 +127,9 @@ describe("잠금 비밀번호 시도 제한(#112)", () => {
     expect(waitLeft(31_000, st)).toBe(0);
     noteUnlock(true, 31_000, st);
     expect(waitLeft(31_000, st)).toBe(0);
+    // 저장소가 가득 차도 던지지 않음(#127 리뷰)
+    const full = { getItem: () => null, setItem: () => { throw new Error("QuotaExceededError"); }, removeItem: () => undefined };
+    expect(noteUnlock(false, 1_000, full)).toBe(false);
+    expect(noteUnlock(true, 1_000, full)).toBe(true);
   });
 });
