@@ -32,4 +32,12 @@ class SenderRowTest {
         assertEquals(false, SyncEngine.republishes(T.CATEGORY, Hlc.SEED))
         assertEquals(true, SyncEngine.republishes(T.TXN, h))
     }
+
+    @Test fun aRevokedLinkOnlyOpensWhatWasWrittenBeforeTheRevoke() {
+        val revokedAt = "1795392000000-00000-hh"
+        assertEquals(true, SyncEngine.sentBeforeRevoke("1795391999000-00007-dev", revokedAt))
+        assertEquals(true, SyncEngine.sentBeforeRevoke(revokedAt, revokedAt))
+        assertEquals(false, SyncEngine.sentBeforeRevoke("1795392000001-00000-dev", revokedAt))
+        assertEquals(false, SyncEngine.sentBeforeRevoke(h, null))
+    }
 }

@@ -155,6 +155,9 @@ describe("PC 웹 동기화", () => {
     await phone.push(lk, T.TXN, "s1", { kind: "e", amount: 5000, at: clock, memberId: "m.p", source: "family", accountId: "acc.m.p.a" });
     // 그 뒤 끊음: 지난 내역은 남아야 함(D-22)
     await phone.push(phone.hk, T.LINK, "l1", { memberId: "m.p", key: b64(lk), createdAt: clock, revoked: true });
+    // 중계에서 빼지 못해 끊은 뒤에도 올린 봉투는 받지 않음(#127 리뷰)
+    await phone.push(lk, T.TXN, "s2", { kind: "e", amount: 7000, at: clock, memberId: "m.p", source: "family" });
+    await phone.push(lk, T.ACCOUNT, "acc.m.p.d", { name: "롯데카드", type: "card", ownerId: "m.p" });
 
     const { engine } = await webJoin(phone);
     const s = engine.state;
@@ -162,6 +165,7 @@ describe("PC 웹 동기화", () => {
     expect(s.accounts.get("acc.m.p.a")?.name).toBe("엄마 카드");
     expect(s.accounts.has("acc.m.p.b")).toBe(false);
     expect(s.accounts.get("acc.m.p.c")?.name).toBe("KB국민카드");
+    expect(s.accounts.has("acc.m.p.d")).toBe(false);
   });
 
   test("합류·풀기·보내는 가족 범위·개인 내역은 못 풂", async () => {

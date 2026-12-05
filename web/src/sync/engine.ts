@@ -45,7 +45,15 @@ export function senderRow(row: Row, viaLink: boolean): Row {
   return viaLink && row.type === T.ACCOUNT ? { ...row, h: HLC_SEED } : row;
 }
 
-interface Opened { row: Row; viaLink: Link | null }
+/**
+ * 끊은 링크 키로 연 봉투 [h]가 끊기(링크 행의 HLC, 끊을 때 새로 씀) 전에 쓴 것인지(#127 리뷰, 폰 SyncEngine.sentBeforeRevoke와 같음).
+ * 중계에서 빼지 못한 채 끊으면 보내는 폰이 계속 올릴 수 있어, 끊은 뒤에 쓴 봉투는 받지 않습니다.
+ */
+export function sentBeforeRevoke(h: string, linkHlc: string | undefined): boolean {
+  return linkHlc !== undefined && h <= linkHlc;
+}
+
+interface Opened { row: Row; viaLink: Link | null; late: boolean }
 
 /**
  * 같은 PC의 다른 탭과 새로 저장한 봉투를 나누는 통로(#112). 탭들은 IndexedDB(봉투·커서·outbox)를 같이 쓰지만 장부는 탭마다
@@ -145,13 +153,15 @@ export class Engine {
     if ((await key.entityKey(o.t, o.id)) !== op.ek) return null;
     const deleted = o.d === true;
     const json = deleted || !o.v ? null : o.v;
-    return { row: senderRow({ type: o.t, id: o.id, h: o.h, deleted, json }, link !== null), viaLink: link };
+    const late = link !== null && link.revoked && !sentBeforeRevoke(o.h, this.rows.get(`${T.LINK}:${link.id}`)?.h);
+    return { row: senderRow({ type: o.t, id: o.id, h: o.h, deleted, json }, link !== null), viaLink: link, late };
   }
 
   /** 보낸 가족이 링크 키로 올릴 수 있는 것: 자기 이름으로 된 공유 거래와 자기 카드 계좌뿐(SyncEngine.allowed). */
   private allowed(o: Opened): boolean {
     const link = o.viaLink;
     if (!link) return true;
+    if (o.late) return false;
     const v = o.row.json;
     if (!v) return false;
     if (o.row.type === T.TXN) return v.memberId === link.memberId && v.private !== true;

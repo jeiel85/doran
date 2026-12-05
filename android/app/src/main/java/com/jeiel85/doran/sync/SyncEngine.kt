@@ -240,7 +240,7 @@ class SyncEngine(
         }
     }
 
-    private data class Opened(val row: RemoteRow, val viaLink: com.jeiel85.doran.model.Link?)
+    private data class Opened(val row: RemoteRow, val viaLink: com.jeiel85.doran.model.Link?, val late: Boolean = false)
 
     /** kid로 키를 고르고 열어 봅니다. 링크 키로 연 op는 보낸 가족에게 허락된 것만 받습니다(아래 allowed). */
     private fun open(space: String, ek: String, env: String): Opened? {
@@ -248,7 +248,8 @@ class SyncEngine(
         val hk = identity.householdKey
         val pk = identity.personalKey
         // 끊은 링크의 키로도 엽니다(#119): 끊기 전에 보낸 내역은 남는데(D-22), 끊은 뒤 합류한 기기가 그 봉투를 못 열어 합계가 달랐어요.
-        // 끊긴 보내는 폰은 중계에서 빠져 새 봉투를 올리지 못합니다.
+        // 끊은 뒤에 쓴 봉투는 받지 않습니다(#127 리뷰): 중계에서 빼지 못한 채 끊으면(기기 목록을 못 받았거나 빼기 실패) 보내는 폰이
+        // 계속 올릴 수 있어요. 끊은 시각은 링크 행의 HLC(끊을 때 새로 씀)입니다.
         val link = ledger.value.links.values.firstOrNull { Crypto.kid(Crypto.unb64(it.key)) == kid }
         val key = when {
             hk != null && Crypto.kid(hk) == kid -> hk
@@ -263,12 +264,15 @@ class SyncEngine(
         if (Crypto.entityKey(key, type, id) != ek) return null
         val deleted = o.optBoolean("d")
         val v = if (deleted || o.isNull("v")) null else o.getJSONObject("v")
-        return Opened(senderRow(RemoteRow(type, id, o.getString("h"), deleted, v), link != null), link)
+        val h = o.getString("h")
+        val late = link != null && link.revoked && !sentBeforeRevoke(h, ledger.row(T.LINK, link.id)?.hlc)
+        return Opened(senderRow(RemoteRow(type, id, h, deleted, v), link != null), link, late)
     }
 
     /** 보낸 가족(sender)이 링크 키로 올릴 수 있는 것: 자기 이름으로 된 거래와 자기 카드 계좌뿐. */
     private fun allowed(o: Opened): Boolean {
         val link = o.viaLink ?: return true
+        if (o.late) return false
         val v = o.row.json ?: return false
         return when (o.row.type) {
             T.TXN -> v.optString("memberId") == link.memberId && !v.optBoolean("private")
@@ -335,6 +339,9 @@ class SyncEngine(
          * SEED로 올라가니 다른 기기에 있는 계좌는 바꾸지 않습니다.
          */
         fun republishes(type: String, hlc: String): Boolean = hlc != Hlc.SEED || type == T.ACCOUNT
+
+        /** 끊은 링크 키로 연 봉투 [h]가 끊기([linkHlc], 링크 행의 HLC) 전에 쓴 것인지. 링크 행이 없으면 받지 않습니다. */
+        fun sentBeforeRevoke(h: String, linkHlc: String?): Boolean = linkHlc != null && h <= linkHlc
 
         fun senderRow(row: RemoteRow, viaLink: Boolean): RemoteRow =
             if (viaLink && row.type == T.ACCOUNT) row.copy(hlc = Hlc.SEED) else row
