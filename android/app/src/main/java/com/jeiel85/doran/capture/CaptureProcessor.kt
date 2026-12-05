@@ -755,15 +755,11 @@ class CaptureProcessor(
     @Synchronized
     private fun writePrivateAnchor(key: String, balance: Long, at: Long) {
         val o = db.kv(PRIVATE_BALANCES_KEY)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
-        val cur = o.optJSONObject(key)
-        if (cur != null && cur.optLong("at") > at) return
-        val next = JSONObject().put("b", balance).put("at", at)
-        if (cur != null) {
-            if (!com.jeiel85.doran.logic.Banks.sameNotice(cur.optLong("b") to cur.optLong("at"), balance to at))
-                next.put("pb", cur.optLong("b")).put("pat", cur.optLong("at"))
-            else if (cur.has("pb")) next.put("pb", cur.optLong("pb")).put("pat", cur.optLong("pat"))
+        val cur = o.optJSONObject(key)?.let { c ->
+            com.jeiel85.doran.logic.Banks.Mark(c.optLong("b"), c.optLong("at"), if (c.has("pb")) c.optLong("pb") to c.optLong("pat") else null)
         }
-        o.put(key, next)
+        val m = com.jeiel85.doran.logic.Banks.nextMark(cur, balance, at) ?: return
+        o.put(key, JSONObject().put("b", m.b).put("at", m.at).apply { m.prev?.let { put("pb", it.first).put("pat", it.second) } })
         db.setKv(PRIVATE_BALANCES_KEY, o.toString())
     }
 
@@ -791,11 +787,7 @@ class CaptureProcessor(
      */
     @Synchronized
     fun rememberAnchor(old: Account, new: Account) {
-        val b = old.anchor ?: return
-        val at = old.anchorAt ?: return
-        val nb = new.anchor ?: return
-        val nat = new.anchorAt ?: return
-        if (nat == at || com.jeiel85.doran.logic.Banks.sameNotice(b to at, nb to nat)) return
+        val (b, at) = com.jeiel85.doran.logic.Banks.prevAnchor(old.anchor, old.anchorAt, new.anchor, new.anchorAt) ?: return
         val o = db.kv(ANCHOR_PREVS_KEY)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
         o.put(old.id, JSONObject().put("b", b).put("at", at))
         db.setKv(ANCHOR_PREVS_KEY, o.toString())

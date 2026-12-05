@@ -172,6 +172,33 @@ object Banks {
     fun sameNotice(cur: Pair<Long, Long>, next: Pair<Long, Long>): Boolean =
         cur.first == next.first && kotlin.math.abs(cur.second - next.second) <= SAME_NOTICE
 
+    /** 잔액 기억 하나와 바로 그 전 기억(맞춤 차이를 세는 데, D-46). */
+    data class Mark(val b: Long, val at: Long, val prev: Pair<Long, Long>? = null)
+
+    /**
+     * 새 잔액 [balance]·[at]이 왔을 때 남길 기억(#126 — 저장 코드에서 빼 시험으로 고정): 지금 기억 [cur]보다 이르면 null(그대로 둠),
+     * 같은 알림([sameNotice])이면 그 전 기억을 이어받고, 아니면 지금 기억이 그 전 기억이 됩니다.
+     */
+    fun nextMark(cur: Mark?, balance: Long, at: Long): Mark? {
+        if (cur != null && cur.at > at) return null
+        val prev = when {
+            cur == null -> null
+            sameNotice(cur.b to cur.at, balance to at) -> cur.prev
+            else -> cur.b to cur.at
+        }
+        return Mark(balance, at, prev)
+    }
+
+    /**
+     * 가계부 통장의 기준점이 ([oldB], [oldAt]) → ([newB], [newAt])로 바뀔 때 남길 그 전 기준점: 둘 다 있고, 시각이 바뀌었고, 같은 알림이
+     * 아니면 그 전 것. 아니면 null(지난번에 남긴 것을 그대로 둠).
+     */
+    fun prevAnchor(oldB: Long?, oldAt: Long?, newB: Long?, newAt: Long?): Pair<Long, Long>? {
+        if (oldB == null || oldAt == null || newB == null || newAt == null) return null
+        if (newAt == oldAt || sameNotice(oldB to oldAt, newB to newAt)) return null
+        return oldB to oldAt
+    }
+
     /** [sameNotice]의 시간 폭. */
     const val SAME_NOTICE = 3 * 60_000L
 

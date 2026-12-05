@@ -112,3 +112,20 @@ describe("앱의 'PC에서 보기' 링크", () => {
     expect(replaced).toBeNull();
   });
 });
+
+describe("잠금 비밀번호 시도 제한(#112)", () => {
+  test("다섯 번까지는 바로, 그 뒤로 30초부터 두 배씩 최대 1시간", async () => {
+    const { lockoutMs, noteUnlock, waitLeft } = await import("../src/crypto/vault");
+    expect(lockoutMs(4)).toBe(0);
+    expect(lockoutMs(5)).toBe(30_000);
+    expect(lockoutMs(6)).toBe(60_000);
+    expect(lockoutMs(30)).toBe(3_600_000);
+    const m = new Map<string, string>();
+    const st = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) };
+    for (let i = 0; i < 5; i++) noteUnlock(false, 1_000, st);
+    expect(waitLeft(1_000, st)).toBe(30_000);
+    expect(waitLeft(31_000, st)).toBe(0);
+    noteUnlock(true, 31_000, st);
+    expect(waitLeft(31_000, st)).toBe(0);
+  });
+});

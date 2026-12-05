@@ -36,7 +36,7 @@ jobs:
       # Play 업로드 키 인증서(DECISIONS.md D-16). 다른 키로 서명된 번들은 올리기 전에 멈춥니다.
       UPLOAD_CERT_SHA256: 'DF:B8:B4:EC:34:D1:E6:DE:E7:5C:D3:CD:E9:30:61:6A:1F:B7:54:8C:91:9D:DA:7B:9B:F5:0B:75:C5:1D:F7:8E'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: 버전 정하기
         id: ver
@@ -52,12 +52,12 @@ jobs:
           echo "code=$((MA * 10000 + MI * 100 + PA))" >> "$GITHUB_OUTPUT"
           echo "dry=${DRY:-false}" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
 
       - name: 서명 키·Firebase 설정 놓기
         env:
@@ -96,7 +96,7 @@ jobs:
           PY
           cat dist/notes-ko.txt
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: doran-play-${{ steps.ver.outputs.version }}
           path: |

@@ -137,6 +137,33 @@ async function webJoin(phone: Phone) {
 }
 
 describe("PC 웹 동기화", () => {
+  test("보내는 가족의 계좌는 없을 때만 만들고, 끊은 링크의 지난 내역도 엶(#118·#119)", async () => {
+    const phone = new Phone();
+    await phone.start();
+    const lk = randomBytes(32);
+    await phone.push(phone.hk, T.HOUSEHOLD, "home", { name: "시험집", monthStartDay: 1 });
+    await phone.push(phone.hk, T.MEMBER, "m.p", { name: "부모님", role: "sender" });
+    // 보내는 폰이 먼저 기본값 계좌를 보내고, 가족이 이름을 고치고, 그 뒤 결제마다 또 기본값을 보냄
+    await phone.push(lk, T.ACCOUNT, "acc.m.p.a", { name: "현대카드", type: "card", ownerId: "m.p" });
+    await phone.push(phone.hk, T.ACCOUNT, "acc.m.p.a", { name: "엄마 카드", type: "card", ownerId: "m.p", billingDay: 14 });
+    await phone.push(lk, T.ACCOUNT, "acc.m.p.a", { name: "현대카드", type: "card", ownerId: "m.p" });
+    // 합치기로 지운 계좌는 되살아나지 않음
+    await phone.push(phone.hk, T.ACCOUNT, "acc.m.p.b", null);
+    await phone.push(lk, T.ACCOUNT, "acc.m.p.b", { name: "신한카드", type: "card", ownerId: "m.p" });
+    // 보내는 폰만 아는 계좌는 그대로 생김
+    await phone.push(lk, T.ACCOUNT, "acc.m.p.c", { name: "KB국민카드", type: "card", ownerId: "m.p" });
+    await phone.push(lk, T.TXN, "s1", { kind: "e", amount: 5000, at: clock, memberId: "m.p", source: "family", accountId: "acc.m.p.a" });
+    // 그 뒤 끊음: 지난 내역은 남아야 함(D-22)
+    await phone.push(phone.hk, T.LINK, "l1", { memberId: "m.p", key: b64(lk), createdAt: clock, revoked: true });
+
+    const { engine } = await webJoin(phone);
+    const s = engine.state;
+    expect([...s.txns.keys()]).toEqual(["s1"]);
+    expect(s.accounts.get("acc.m.p.a")?.name).toBe("엄마 카드");
+    expect(s.accounts.has("acc.m.p.b")).toBe(false);
+    expect(s.accounts.get("acc.m.p.c")?.name).toBe("KB국민카드");
+  });
+
   test("합류·풀기·보내는 가족 범위·개인 내역은 못 풂", async () => {
     const phone = new Phone();
     await phone.start();
@@ -312,5 +339,21 @@ describe("PC 웹 동기화", () => {
     await claimInvite(BASE, link);
     await expect(claimInvite(BASE, link)).rejects.toThrow("이미 쓴 초대");
     await expect(claimInvite(BASE, link.replace("#m.", "#s."))).rejects.toThrow("보내기 전용");
+  });
+});
+
+describe("동기화 오류 기록(#112)", () => {
+  test("최근 것이 앞, 같은 오류는 한 줄, 최대 20건", async () => {
+    const { noteSyncError, syncErrors, clearSyncErrors } = await import("../src/sync/engine");
+    const m = new Map<string, string>();
+    const st = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) };
+    noteSyncError("a", 1, st);
+    noteSyncError("a", 2, st);
+    noteSyncError("b", 3, st);
+    expect(syncErrors(st)).toEqual([{ at: 3, message: "b" }, { at: 2, message: "a" }]);
+    for (let i = 0; i < 30; i++) noteSyncError(`e${i}`, 10 + i, st);
+    expect(syncErrors(st)).toHaveLength(20);
+    clearSyncErrors(st);
+    expect(syncErrors(st)).toEqual([]);
   });
 });

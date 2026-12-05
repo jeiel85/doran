@@ -9,6 +9,7 @@ import com.jeiel85.doran.data.Identity
 import com.jeiel85.doran.data.Ledger
 import com.jeiel85.doran.data.RemoteRow
 import com.jeiel85.doran.data.transaction
+import com.jeiel85.doran.core.Hlc
 import com.jeiel85.doran.model.T
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -246,7 +247,9 @@ class SyncEngine(
         val kid = Crypto.kidOf(env) ?: return null
         val hk = identity.householdKey
         val pk = identity.personalKey
-        val link = ledger.value.links.values.firstOrNull { !it.revoked && Crypto.kid(Crypto.unb64(it.key)) == kid }
+        // 끊은 링크의 키로도 엽니다(#119): 끊기 전에 보낸 내역은 남는데(D-22), 끊은 뒤 합류한 기기가 그 봉투를 못 열어 합계가 달랐어요.
+        // 끊긴 보내는 폰은 중계에서 빠져 새 봉투를 올리지 못합니다.
+        val link = ledger.value.links.values.firstOrNull { Crypto.kid(Crypto.unb64(it.key)) == kid }
         val key = when {
             hk != null && Crypto.kid(hk) == kid -> hk
             pk != null && Crypto.kid(pk) == kid -> pk
@@ -260,7 +263,7 @@ class SyncEngine(
         if (Crypto.entityKey(key, type, id) != ek) return null
         val deleted = o.optBoolean("d")
         val v = if (deleted || o.isNull("v")) null else o.getJSONObject("v")
-        return Opened(RemoteRow(type, id, o.getString("h"), deleted, v), link)
+        return Opened(senderRow(RemoteRow(type, id, o.getString("h"), deleted, v), link != null), link)
     }
 
     /** 보낸 가족(sender)이 링크 키로 올릴 수 있는 것: 자기 이름으로 된 거래와 자기 카드 계좌뿐. */
@@ -320,5 +323,13 @@ class SyncEngine(
         sink += ledger.applyRemote(rows) { tx -> done.forEach { db.removePending(tx, it) } }
     }
 
-    companion object { private const val TAG = "Sync" }
+    companion object {
+        /**
+         * 보내는 가족 폰이 링크 키로 올린 계좌는 '없을 때만 만들기'(#118): 결제마다 기본값 계좌를 새 HLC로 함께 보내서, 가족이 고친
+         * 이름·결제일·돈이 나가는 통장과 잔액 기준점이 다음 결제 때 초기화되고, 합치기로 지운 계좌가 되살아났어요. 가장 이른 HLC([Hlc.SEED])로
+         * 바꿔 받으면 이미 있는 계좌(지운 것 포함)는 그대로 두고, 가구 키로 올라온 가족의 수정이 언제 오든 이깁니다.
+         */
+        fun senderRow(row: RemoteRow, viaLink: Boolean): RemoteRow =
+            if (viaLink && row.type == T.ACCOUNT) row.copy(hlc = Hlc.SEED) else row
+ private const val TAG = "Sync" }
 }
