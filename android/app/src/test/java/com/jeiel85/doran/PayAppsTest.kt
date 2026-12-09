@@ -102,7 +102,26 @@ class PayAppsTest {
         assertFalse(joined.needsReview)
     }
 
-    // --- 공유 범위 밖 은행의 가계부 통장 ---------------------------------------------------------------------
+    @Test fun reviewSurvivesTheSpentOrMovedJudgement() {
+        val s = LedgerState(members = mapOf("h" to Member("h", "남편", allowance = 350_000)))
+        // 쓴 돈으로 남으면 Moves.spent가 지운 확인 필요를 다시 붙입니다(#129 리뷰).
+        val small = PayApps.apply(out("네이버페이메"), emptyMap(), ruled = false, categoryOk = ok)
+        val spent = PayApps.afterJudge(small, com.jeiel85.doran.logic.Moves.judge(s, small, 350_000, rule = null))
+        assertEquals(Kind.EXPENSE, spent.kind)
+        assertTrue(spent.needsReview)
+        assertEquals(Defaults.EXPENSE_FALLBACK, spent.categoryId)
+        // 월 용돈보다 커서 옮긴 돈으로 짐작한 것은 판정의 확인 필요를 그대로 둡니다.
+        val big = PayApps.apply(out("네이버페이메", amount = 500_000), emptyMap(), ruled = false, categoryOk = ok)
+        val moved = PayApps.afterJudge(big, com.jeiel85.doran.logic.Moves.judge(s, big, 350_000, rule = null))
+        assertEquals(Kind.TRANSFER, moved.kind)
+        assertTrue(moved.needsReview)
+        // 가게를 아는 출금은 판정 그대로입니다.
+        val known = out("LGU+ 통신요금", category = "c.phone")
+        val judged = com.jeiel85.doran.logic.Moves.judge(s, known, 350_000, rule = null)
+        assertSame(judged, PayApps.afterJudge(known, judged))
+    }
+
+    // --- 공유 범위 밖 은행의 가계부 통장---------------------------------------------------------------------
 
     private val kbShared = Account(id = "a.kb", name = "KB국민은행", type = AccountType.BANK, ownerId = "h", institution = "KB국민은행")
 

@@ -223,6 +223,9 @@ object Hooks {
                 if (all[add.first] != add.second) Hub.db.setKv(com.jeiel85.doran.capture.PayApps.KV, com.jeiel85.doran.capture.PayApps.write(all, add))
             }
             if (after.merchant.isBlank() || after.categoryId == null || before.categoryId == after.categoryId) continue
+            // 간편결제 앱 이름만 보이는 출금은 가게 규칙으로 배우지 않습니다(#129 리뷰): 그 이름은 가게가 아니라, 가족 장부에 규칙이 생기면
+            // 금액이 다른 다음 출금도 묻지 않고 그 카테고리가 되고, 나만 보는 고침이 가족에게 동기화됩니다. 위의 이 폰 배우기가 맡습니다.
+            if (com.jeiel85.doran.capture.PayApps.isPayApp(after.merchant)) continue
             if (after.kind == Kind.TRANSFER || after.cancelOf != null) continue
             val rule = MerchantRule(Categorizer.ruleId(after.merchant), after.merchant, after.categoryId)
             if (Hub.ledger.value.rules[rule.id]?.categoryId != rule.categoryId) Hub.ledger.saveRule(rule)

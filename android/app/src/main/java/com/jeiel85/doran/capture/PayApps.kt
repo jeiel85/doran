@@ -46,6 +46,14 @@ object PayApps {
     fun unknown(t: Txn): Boolean = t.needsReview && t.amount > 0L && t.foreign == null && t.kind == Kind.EXPENSE && isPayApp(t.merchant)
 
     /**
+     * 쓴 돈·옮긴 돈 판정(D-26, `Moves.judge`) 뒤 확인 필요를 맞춥니다(#129 리뷰). 판정 전 [before]가 가게를 몰라 확인 필요였으면:
+     * 쓴 돈으로 남으면(`Moves.spent`가 확인 필요를 지움) 다시 붙이고, 옮긴 돈이면 판정이 정한 확인 필요를 그대로 둡니다
+     * (월 용돈보다 커서 옮긴 돈으로 짐작한 것은 확인 필요, 짝 입금을 찾은 것은 아님). 아니면 [judged] 그대로.
+     */
+    fun afterJudge(before: Txn, judged: Txn): Txn =
+        if (unknown(before) && judged.kind == Kind.EXPENSE && !judged.needsReview) judged.copy(needsReview = true) else judged
+
+    /**
      * 사람이 고친 것 [before] → [after]에서 배울 것: 알림으로 기록된 간편결제 출금의 가게 이름이나 카테고리를 고친 경우.
      * 배울 것이 없으면 null.
      */

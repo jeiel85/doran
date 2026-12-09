@@ -494,8 +494,8 @@ class CaptureProcessor(
         // 은행 입금은 가족이 가계부 통장에서 보낸 돈(가족 돈)인지 봅니다(D-28). 그 돈으로 나가는 출금은 용돈에서 뺍니다.
         val bankIn = p.type == Parsed.Type.DEPOSIT && !p.isCard && !isCancel
         val saved = when {
-            // 옮긴 돈으로 판정되면 쓴 돈이 아니라 가게를 물을 일이 없습니다(D-48).
-            bankOut -> judgeMove(txn).let { if (it.kind == Kind.TRANSFER && it.needsReview && PayApps.unknown(txn)) it.copy(needsReview = false) else it }
+            // 가게를 몰라 확인 필요인 간편결제 출금은 쓴 돈으로 남으면 확인 필요를 지키고, 옮긴 돈이면 판정의 확인 필요를 따릅니다(D-48).
+            bankOut -> PayApps.afterJudge(txn, judgeMove(txn))
             bankIn -> com.jeiel85.doran.logic.Moves.fundSource(ledger.value, txn)?.let { com.jeiel85.doran.logic.Moves.asFund(txn, it) } ?: txn
             else -> txn
         }
@@ -529,7 +529,10 @@ class CaptureProcessor(
         val me = identity.value.myMemberId ?: return
         for (w in com.jeiel85.doran.logic.Moves.affected(ledger.value, changed, me, identity.installId)) {
             val cur = ledger.value.txns[w.id] ?: continue
-            val next = com.jeiel85.doran.logic.Moves.judge(ledger.value, cur, ledger.value.member(cur.memberId)?.allowance ?: 0, rule = null)
+            val judged = com.jeiel85.doran.logic.Moves.judge(ledger.value, cur, ledger.value.member(cur.memberId)?.allowance ?: 0, rule = null)
+            // 간편결제 출금(D-48): 옮긴 돈에서 쓴 돈으로 돌아오면 가게 이름 사전(쇼핑) 대신 배운 가게·확인 필요로 다시 채웁니다.
+            val next = if (cur.kind == Kind.TRANSFER && judged.kind == Kind.EXPENSE && cur.source.captured) payWithdrawal(judged)
+                else PayApps.afterJudge(cur, judged)
             if (next != cur) {
                 ledger.saveTxn(next, auto = true)
                 noteMove(next)
