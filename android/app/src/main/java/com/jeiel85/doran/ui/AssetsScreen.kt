@@ -97,6 +97,26 @@ fun AssetsScreen(nav: Nav) {
                 }
             }
         }
+        // 주인이 공유 범위에서 뺀 은행의 가계부 통장(D-48): 새 알림이 오지 않아 잔액이 멈춘 채 순자산에 남습니다.
+        val stale = s.accounts.values.filter { com.jeiel85.doran.logic.Banks.outOfScope(s, it) }.sortedBy { it.order }
+        if (stale.isNotEmpty()) item(key = "outOfScope") {
+            Spacer(Modifier.height(16.dp))
+            SoftCard(padding = PaddingValues(16.dp)) {
+                Text("알림이 더 오지 않는 통장", style = MaterialTheme.typography.titleSmall, color = P.c.ink)
+                stale.forEach { a ->
+                    val owner = s.member(a.ownerId)?.name ?: "주인"
+                    Spacer(Modifier.height(8.dp))
+                    Text("${a.name}: ${com.jeiel85.doran.logic.Josa.ui(owner)} 공유 범위 밖 은행이라 새 알림은 나만 보는 통장으로 가요. " +
+                        "이 통장의 ${Fmt.won(Stats.balance(s, a))}" + (a.anchorAt?.let { "은 ${Fmt.relative(it)} 잔액 그대로" } ?: "은 멈춘 채") +
+                        " 순자산에 들어가 있어요.", style = MaterialTheme.typography.bodySmall, color = P.c.inkSoft)
+                    Spacer(Modifier.height(6.dp))
+                    SmallButton("순자산에서 빼기(숨기기)") {
+                        Hub.ledger.saveAccount(a.copy(hidden = true))
+                        Undo.show("${a.name} 통장을 숨겼어요 · 지난 내역은 그대로예요", restore = { Hub.ledger.saveAccount(a) })
+                    }
+                }
+            }
+        }
         if (groups.isEmpty()) item {
             Spacer(Modifier.height(12.dp))
             EmptyState(com.jeiel85.doran.R.drawable.art_capture, "계좌·카드가 아직 없어요",
@@ -123,6 +143,7 @@ fun AssetsScreen(nav: Nav) {
                             if (checkOnly && links.isEmpty()) add("통장에서 바로 나가요")
                             addAll(links)
                             if (a.anchorAt != null) add("잔액 알림 ${Fmt.relative(a.anchorAt)}")
+                            if (com.jeiel85.doran.logic.Banks.outOfScope(s, a)) add("공유 범위 밖 · 알림 안 옴")
                         }.joinToString(" · ")
                         ListRow(a.name, sub, leading = { AccountTile(a, 42.dp) }, onClick = { nav.go(Route.AccountDetail(a.id)) }) {
                             if (checkOnly) Column(horizontalAlignment = Alignment.End) {

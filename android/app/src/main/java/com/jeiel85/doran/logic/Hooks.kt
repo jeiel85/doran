@@ -217,6 +217,11 @@ object Hooks {
             if (!c.local || c.auto || c.type != T.TXN || c.before == null || c.after == null) continue
             val before = Txn.from(c.id, c.before)
             val after = Txn.from(c.id, c.after)
+            // 간편결제로 나간 은행 출금의 가게·카테고리를 고치면 같은 이름·금액의 다음 출금에 씁니다(D-48, 이 폰에만).
+            com.jeiel85.doran.capture.PayApps.learn(before, after)?.let { add ->
+                val all = com.jeiel85.doran.capture.PayApps.read(Hub.db.kv(com.jeiel85.doran.capture.PayApps.KV))
+                if (all[add.first] != add.second) Hub.db.setKv(com.jeiel85.doran.capture.PayApps.KV, com.jeiel85.doran.capture.PayApps.write(all, add))
+            }
             if (after.merchant.isBlank() || after.categoryId == null || before.categoryId == after.categoryId) continue
             if (after.kind == Kind.TRANSFER || after.cancelOf != null) continue
             val rule = MerchantRule(Categorizer.ruleId(after.merchant), after.merchant, after.categoryId)

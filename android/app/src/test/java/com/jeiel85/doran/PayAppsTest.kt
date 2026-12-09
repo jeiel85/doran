@@ -1,0 +1,123 @@
+package com.jeiel85.doran
+
+import com.jeiel85.doran.capture.Parsed
+import com.jeiel85.doran.capture.PayApps
+import com.jeiel85.doran.capture.SamePayment
+import com.jeiel85.doran.data.LedgerState
+import com.jeiel85.doran.logic.Banks
+import com.jeiel85.doran.model.Account
+import com.jeiel85.doran.model.AccountType
+import com.jeiel85.doran.model.Defaults
+import com.jeiel85.doran.model.Kind
+import com.jeiel85.doran.model.Member
+import com.jeiel85.doran.model.Source
+import com.jeiel85.doran.model.Txn
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * 받는 곳이 간편결제 앱인 은행 출금(D-48)과 공유 범위 밖 은행의 가계부 통장(D-48). 2026-12-09 사용자 보고: KB 출금 알림 "네이버페이메"
+ * −3,400원(메가커피)이 쇼핑으로 쌓이고, KB를 범위 밖으로 돌린 뒤 가계부 KB 통장 잔액이 멈춘 채 순자산에 남았음. 이름·금액은 합성입니다.
+ */
+class PayAppsTest {
+    private val ok: (String) -> Boolean = { true }
+    private fun out(merchant: String, amount: Long = 3_400, category: String? = "c.shopping") =
+        Txn(id = "w1", kind = Kind.EXPENSE, amount = amount, at = 1_000L, merchant = merchant, memberId = "h", source = Source.PUSH,
+            issuer = "KB국민은행", categoryId = category, private = true)
+
+    @Test fun payAppNamesAtTheFrontOnly() {
+        assertTrue(PayApps.isPayApp("네이버페이메"))
+        assertTrue(PayApps.isPayApp("NAVERPAY 결제"))
+        assertTrue(PayApps.isPayApp("카카오페이_홍길동"))
+        assertFalse(PayApps.isPayApp("메가MGC(2) 네이버페이")) // 가게 이름이 앞에 있으면 이미 가게를 앎
+        assertFalse(PayApps.isPayApp("TPLUS4472243 공동CMS출"))
+        assertFalse(PayApps.isPayApp(""))
+        assertFalse(PayApps.isPayApp(null))
+    }
+
+    @Test fun unknownPayAppWithdrawalIsNotShoppingButNeedsReview() {
+        val t = PayApps.apply(out("네이버페이메"), emptyMap(), ruled = false, categoryOk = ok)
+        assertEquals(Defaults.EXPENSE_FALLBACK, t.categoryId)
+        assertTrue(t.needsReview)
+        assertTrue(PayApps.unknown(t))
+        assertEquals("네이버페이메", t.merchant)
+    }
+
+    @Test fun otherWithdrawalsAreUntouched() {
+        val t = out("LGU+ 통신요금", category = "c.phone")
+        assertSame(t, PayApps.apply(t, emptyMap(), ruled = false, categoryOk = ok))
+        val income = out("네이버페이메").copy(kind = Kind.INCOME)
+        assertSame(income, PayApps.apply(income, emptyMap(), ruled = false, categoryOk = ok))
+    }
+
+    @Test fun aPersonsMerchantRuleKeepsItsCategory() {
+        val t = out("네이버페이메", category = "c.cafe")
+        assertSame(t, PayApps.apply(t, emptyMap(), ruled = true, categoryOk = ok))
+    }
+
+    @Test fun learnsFromAFixAndFillsTheNextSameNameAndAmount() {
+        val before = PayApps.apply(out("네이버페이메"), emptyMap(), ruled = false, categoryOk = ok)
+        val after = before.copy(merchant = "메가커피", categoryId = "c.cafe", needsReview = false)
+        val add = PayApps.learn(before, after)!!
+        val learned = PayApps.read(PayApps.write(emptyMap(), add))
+        assertEquals(PayApps.Learned("메가커피", "c.cafe"), learned[PayApps.key("네이버페이메", 3_400)])
+
+        val next = PayApps.apply(out("네이버페이메").copy(id = "w2"), learned, ruled = false, categoryOk = ok)
+        assertEquals("메가커피", next.merchant)
+        assertEquals("c.cafe", next.categoryId)
+        assertFalse(next.needsReview)
+        // 금액이 다르면 다른 결제일 수 있어 다시 묻습니다.
+        assertTrue(PayApps.apply(out("네이버페이메", amount = 14_400), learned, ruled = false, categoryOk = ok).needsReview)
+        // 배운 카테고리를 지웠거나 숨겼으면 쓰지 않습니다.
+        assertTrue(PayApps.apply(out("네이버페이메"), learned, ruled = false, categoryOk = { false }).needsReview)
+    }
+
+    @Test fun nothingToLearnWithoutAChangeOrFromManualEntries() {
+        val t = out("네이버페이메", category = Defaults.EXPENSE_FALLBACK)
+        assertNull(PayApps.learn(t, t.copy(needsReview = false)))
+        assertNull(PayApps.learn(t.copy(source = Source.MANUAL), t.copy(merchant = "메가커피")))
+        assertNull(PayApps.learn(t, t.copy(kind = Kind.TRANSFER, categoryId = null)))
+        // 카테고리만 고쳐도 배웁니다(가게 이름은 그대로).
+        assertEquals(PayApps.Learned("네이버페이메", "c.cafe"), PayApps.learn(t, t.copy(categoryId = "c.cafe"))!!.second)
+    }
+
+    @Test fun writeKeepsTheLatestAndAtMostMax() {
+        var json: String? = null
+        for (i in 0 until PayApps.MAX + 5) json = PayApps.write(PayApps.read(json), PayApps.key("네이버페이메", i.toLong() + 1) to PayApps.Learned("가게$i", "c.cafe"))
+        val all = PayApps.read(json)
+        assertEquals(PayApps.MAX, all.size)
+        assertEquals("가게${PayApps.MAX + 4}", all[PayApps.key("네이버페이메", PayApps.MAX + 5L)]!!.merchant)
+    }
+
+    @Test fun aLatePayAppNoticeFillsTheShopAndClearsReview() {
+        val t = PayApps.apply(out("네이버페이메"), emptyMap(), ruled = false, categoryOk = ok)
+        val notice = Parsed(issuer = "네이버페이", isCard = true, amount = 3_400, merchant = "메가커피 가산점", type = Parsed.Type.APPROVAL, payMethod = "계좌 간편결제")
+        val joined = SamePayment.enrich(LedgerState(), t, notice, "네이버페이")
+        assertTrue(joined.merchant.startsWith("메가커피"))
+        assertEquals("c.cafe", joined.categoryId)
+        assertFalse(joined.needsReview)
+    }
+
+    // --- 공유 범위 밖 은행의 가계부 통장 ---------------------------------------------------------------------
+
+    private val kbShared = Account(id = "a.kb", name = "KB국민은행", type = AccountType.BANK, ownerId = "h", institution = "KB국민은행")
+
+    private fun state(m: Member, vararg a: Account) = LedgerState(members = mapOf(m.id to m), accounts = a.associateBy { it.id })
+
+    @Test fun aBankLeftOutOfTheOwnersScopeIsFlagged() {
+        val husband = Member("h", "남편", share = Member.SHARE_PICKED, shareIssuers = listOf("현대카드", "KB국민카드"))
+        assertTrue(Banks.outOfScope(state(husband, kbShared), kbShared))
+        // 숨겼으면, 은행을 공유하면, 함께 관리면, 주인이 없으면, 통장이 아니면 아님
+        assertFalse(Banks.outOfScope(state(husband, kbShared), kbShared.copy(hidden = true)))
+        val shares = husband.copy(shareIssuers = husband.shareIssuers + "KB국민은행")
+        assertFalse(Banks.outOfScope(state(shares, kbShared), kbShared))
+        assertFalse(Banks.outOfScope(state(Member("h", "남편"), kbShared), kbShared))
+        assertFalse(Banks.outOfScope(state(husband, kbShared), kbShared.copy(ownerId = null)))
+        val card = kbShared.copy(id = "a.card", type = AccountType.CARD, institution = "신한카드")
+        assertFalse(Banks.outOfScope(state(husband, card), card))
+    }
+}

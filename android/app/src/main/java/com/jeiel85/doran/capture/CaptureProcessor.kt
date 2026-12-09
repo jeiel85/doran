@@ -428,13 +428,15 @@ class CaptureProcessor(
             if (t.categoryId == null && t.kind != Kind.TRANSFER && t.cancelOf == null) {
                 t.copy(categoryId = Categorizer.categorize(ledger.value, t.merchant, t.kind))
             } else t
-        }
+        }.let { t -> if (p.type == Parsed.Type.WITHDRAWAL && !p.isCard && p.cardPaymentTo == null) payWithdrawal(t) else t }
 
         // 고정지출·고정수입으로 미리 잡아 둔 같은 종류·금액이 있으면 새로 만들지 않고 그 자리를 채웁니다.
         val planned = com.jeiel85.doran.logic.Fixed.planned(ledger.value.txns.values, txn, account.id, cancelNotice = isCancel)
         val saved = if (planned != null) txn.copy(id = planned.id, recurringId = planned.recurringId,
             categoryId = planned.categoryId ?: txn.categoryId, memo = planned.memo.ifBlank { txn.memo },
-            memberId = com.jeiel85.doran.logic.Fixed.memberFor(planned, txn)) else txn
+            memberId = com.jeiel85.doran.logic.Fixed.memberFor(planned, txn),
+            // 고정지출로 잡아 둔 자리를 채운 간편결제 출금은 무엇인지 이미 아니 다시 묻지 않습니다(D-48).
+            needsReview = txn.needsReview && !PayApps.unknown(txn)) else txn
         ledger.saveTxn(saved)
         settings.markUnseen(listOf(saved.id))
         // 은행 출금 문자가 먼저 와 이은 통장에 출금으로 기록돼 있으면, 같은 돈이라 그 출금을 지웁니다(#78 — 반대 순서는 위에서 거름).
@@ -488,11 +490,12 @@ class CaptureProcessor(
             val original = pickOriginal(ledger.value, mine.asSequence(), p, at)
             if (original != null) first.copy(cancelOf = original.id, categoryId = original.categoryId, merchant = p.merchant ?: original.merchant)
             else first.copy(kind = Kind.INCOME, categoryId = "c.income_etc", memo = ORPHAN_CANCEL_MEMO, needsReview = true)
-        } else first.copy(categoryId = Categorizer.categorize(ledger.value, first.merchant, kind))
+        } else first.copy(categoryId = Categorizer.categorize(ledger.value, first.merchant, kind)).let { if (bankOut) payWithdrawal(it) else it }
         // 은행 입금은 가족이 가계부 통장에서 보낸 돈(가족 돈)인지 봅니다(D-28). 그 돈으로 나가는 출금은 용돈에서 뺍니다.
         val bankIn = p.type == Parsed.Type.DEPOSIT && !p.isCard && !isCancel
         val saved = when {
-            bankOut -> judgeMove(txn)
+            // 옮긴 돈으로 판정되면 쓴 돈이 아니라 가게를 물을 일이 없습니다(D-48).
+            bankOut -> judgeMove(txn).let { if (it.kind == Kind.TRANSFER && it.needsReview && PayApps.unknown(txn)) it.copy(needsReview = false) else it }
             bankIn -> com.jeiel85.doran.logic.Moves.fundSource(ledger.value, txn)?.let { com.jeiel85.doran.logic.Moves.asFund(txn, it) } ?: txn
             else -> txn
         }
@@ -504,6 +507,10 @@ class CaptureProcessor(
         }
         return Outcome("$PRIVATE_RESULT(공유 범위 밖)" + if (com.jeiel85.doran.logic.Moves.isMoved(saved)) " · $MOVED_NOTE" else "", saved.id)
     }
+
+    /** 받는 곳이 간편결제 앱인 은행 출금(D-48): 이 폰이 배운 가게로 채우거나 '확인 필요'로 둡니다. */
+    private fun payWithdrawal(t: Txn): Txn =
+        PayApps.apply(t, PayApps.read(db.kv(PayApps.KV)), ruled = Categorizer.rule(ledger.value, t.merchant) != null) { ledger.value.categories[it]?.let { c -> c.kind == Kind.EXPENSE && !c.hidden } == true }
 
     /** 나만 보는 용돈의 은행 출금 [w]를 쓴 돈·옮긴 돈으로 가립니다(D-26, [com.jeiel85.doran.logic.Moves]). */
     /** 나만 보는 은행 출금의 '쓴 돈 / 옮긴 돈' 판정(D-26). 공유 범위가 좁혀져 나만 보기로 돌리는 출금에도 씁니다(#74). */
@@ -802,6 +809,8 @@ class CaptureProcessor(
         .put("balances", db.kv(PRIVATE_BALANCES_KEY)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject())
         // 기록하지 않은 카드값 출금·체크카드 결제 표시(#124 리뷰): 새 폰에는 알림 원문이 없어 이것 없이는 잔액이 달라집니다.
         .put("kept", db.kv(PRIVATE_KEPT_KEY)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject())
+        // 간편결제 출금에서 배운 가게(D-48): 이 폰에만 두니 새 폰에서 다시 묻지 않게 함께 넣습니다.
+        .put("payApps", db.kv(PayApps.KV)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject())
 
     /** 복원: 이 폰에 없는 열쇠만 더하고, 잔액 기억은 더 늦은 것을 남깁니다. */
     @Synchronized
@@ -822,6 +831,13 @@ class CaptureProcessor(
         o.optJSONObject("kept")?.let { src ->
             val add = com.jeiel85.doran.logic.Banks.Kept.from(src.toString())
             keepPrivate { k -> com.jeiel85.doran.logic.Banks.Kept(k.checks + add.checks, k.bills + add.bills) }
+        }
+        o.optJSONObject("payApps")?.let { src ->
+            // 이 폰에 없는 것만 더합니다(이 폰에서 새로 배운 것이 이깁니다).
+            val cur = PayApps.read(db.kv(PayApps.KV))
+            var json: String? = null
+            for ((k, v) in PayApps.read(src.toString())) if (k !in cur) json = PayApps.write(PayApps.read(json ?: db.kv(PayApps.KV)), k to v)
+            json?.let { db.setKv(PayApps.KV, it) }
         }
     }
 

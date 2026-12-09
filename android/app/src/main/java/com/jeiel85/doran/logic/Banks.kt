@@ -67,6 +67,17 @@ object Banks {
         return card.copy(payFromId = one.id)
     }
 
+    /**
+     * 주인이 공유 범위에서 뺀 은행의 가계부 통장(D-48): 그 은행 알림은 이제 나만 보는 통장으로 가서(D-19) 이 통장의 잔액이 멈춘 채
+     * 순자산에 남습니다(2026-12-09: KB를 범위 밖으로 돌린 뒤 3,613,910원이 20일째 그대로). 숨기지 않은 통장만, 주인이 있는 것만.
+     */
+    fun outOfScope(s: LedgerState, a: Account): Boolean {
+        if (a.type != AccountType.BANK || a.hidden) return false
+        val bank = a.institution?.takeIf { it.isNotBlank() } ?: return false
+        val owner = s.member(a.ownerId) ?: return false
+        return owner.sharesPicked && !owner.shares(bank)
+    }
+
     /** 통장 [bank]에 이은 체크카드들(돈이 그 통장에서 나감). */
     fun linkedCards(s: LedgerState, bank: Account): List<Account> =
         // 잔액을 따로 세는 예전 체크카드(통장처럼 쓰던 것, D-29)는 그 카드에서 이미 빠지므로 통장에서 또 빼지 않습니다.

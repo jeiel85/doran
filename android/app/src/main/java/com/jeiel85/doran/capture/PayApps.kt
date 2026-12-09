@@ -1,0 +1,79 @@
+package com.jeiel85.doran.capture
+
+import com.jeiel85.doran.model.Defaults
+import com.jeiel85.doran.model.Kind
+import com.jeiel85.doran.model.Txn
+import org.json.JSONObject
+
+/**
+ * 받는 곳이 간편결제 앱인 은행 출금(DECISIONS.md D-48): "네이버페이메" −3,400원처럼 은행 알림에는 간편결제 앱 이름만 보이고 실제 가게
+ * (메가커피)는 간편결제 알림에만 있습니다. 그 알림이 짝으로 오면 [SamePayment]가 가게를 보태지만, 오지 않으면 가게 이름 사전이
+ * '네이버페이'를 쇼핑으로 골라 매일 아침 커피가 쇼핑으로 쌓였습니다(2026-12-09 사용자 보고).
+ *
+ * 그래서 이런 출금은 쇼핑으로 단정하지 않고 '확인 필요'로 남기고, 사람이 한 번 고치면 같은 이름·같은 금액의 다음 출금에 그 가게와
+ * 카테고리를 채웁니다. 배운 것은 이 폰에만 둡니다(kv [KV]) — 나만 보는 통장의 출금일 수 있어 가족 장부의 가게 규칙에 올리지 않습니다.
+ */
+object PayApps {
+    /** 은행 출금의 받는 곳에 보이는 간편결제 앱 이름(정규화한 앞부분). */
+    private val NAMES = listOf("네이버페이", "NAVERPAY", "카카오페이", "KAKAOPAY", "토스페이", "TOSSPAY", "페이코", "PAYCO", "스마일페이", "SSGPAY", "쿠페이")
+
+    /** 배운 것을 두는 이 폰의 kv 열쇠. */
+    const val KV = "payapps.learned"
+
+    /** 가게 이름 [merchant]가 간편결제 앱 이름으로 시작하는지("네이버페이메", "카카오페이_홍길동" 등). */
+    fun isPayApp(merchant: String?): Boolean {
+        val m = merchant?.uppercase()?.replace(Regex("""[^0-9A-Z가-힣]"""), "").orEmpty()
+        return m.isNotEmpty() && NAMES.any { m.startsWith(it) }
+    }
+
+    /** 배운 가게·카테고리를 찾는 열쇠: 은행 알림의 원래 이름과 금액(매일 같은 커피처럼 같은 이름·금액이 되풀이됨). */
+    fun key(merchant: String, amount: Long): String = Categorizer.normalize(merchant) + "|" + amount
+
+    data class Learned(val merchant: String, val categoryId: String)
+
+    /**
+     * 은행 출금으로 막 만든 지출 [t]: 받는 곳이 간편결제 앱이면 배운 가게로 채우고, 배운 것이 없으면 '기타'·확인 필요로 둡니다.
+     * 그 이름에 사람이 정한 카테고리 규칙([ruled], `Hooks.learnCategories`)이 이미 있으면 그 카테고리를 그대로 둡니다. 아니면 그대로.
+     */
+    fun apply(t: Txn, learned: Map<String, Learned>, ruled: Boolean, categoryOk: (String) -> Boolean): Txn {
+        if (t.kind != Kind.EXPENSE || t.cancelOf != null || t.amount <= 0L || !isPayApp(t.merchant)) return t
+        learned[key(t.merchant, t.amount)]?.takeIf { categoryOk(it.categoryId) }?.let { return t.copy(merchant = it.merchant, categoryId = it.categoryId) }
+        if (ruled) return t
+        return t.copy(categoryId = Defaults.EXPENSE_FALLBACK, needsReview = true)
+    }
+
+    /** [apply]가 '확인 필요'로 남긴 출금인지: 간편결제 알림이 늦게 짝으로 오면 가게·카테고리를 새로 고르고 확인 필요를 풉니다. */
+    fun unknown(t: Txn): Boolean = t.needsReview && t.amount > 0L && t.foreign == null && t.kind == Kind.EXPENSE && isPayApp(t.merchant)
+
+    /**
+     * 사람이 고친 것 [before] → [after]에서 배울 것: 알림으로 기록된 간편결제 출금의 가게 이름이나 카테고리를 고친 경우.
+     * 배울 것이 없으면 null.
+     */
+    fun learn(before: Txn, after: Txn): Pair<String, Learned>? {
+        if (!before.source.captured || before.kind != Kind.EXPENSE || after.kind != Kind.EXPENSE || after.cancelOf != null) return null
+        if (!isPayApp(before.merchant) || before.amount <= 0L) return null
+        val category = after.categoryId ?: return null
+        val merchant = after.merchant.trim().ifEmpty { return null }
+        if (merchant == before.merchant.trim() && category == before.categoryId) return null
+        return key(before.merchant, before.amount) to Learned(merchant, category)
+    }
+
+    fun read(json: String?): Map<String, Learned> {
+        val o = json?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return emptyMap()
+        return o.keys().asSequence().mapNotNull { k ->
+            o.optJSONObject(k)?.let { v ->
+                val m = v.optString("merchant"); val c = v.optString("categoryId")
+                if (m.isBlank() || c.isBlank()) null else k to Learned(m, c)
+            }
+        }.toMap()
+    }
+
+    /** 배운 것을 더한 kv 값. 너무 쌓이지 않게 [MAX]개만 둡니다(가장 최근에 배운 것이 남음). */
+    fun write(all: Map<String, Learned>, add: Pair<String, Learned>): String {
+        val next = LinkedHashMap(all).apply { remove(add.first); put(add.first, add.second) }
+        val kept = next.entries.toList().takeLast(MAX)
+        return JSONObject().apply { kept.forEach { (k, v) -> put(k, JSONObject().put("merchant", v.merchant).put("categoryId", v.categoryId)) } }.toString()
+    }
+
+    const val MAX = 300
+}

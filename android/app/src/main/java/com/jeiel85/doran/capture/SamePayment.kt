@@ -131,11 +131,14 @@ object SamePayment {
         val merchant = merchant(t.merchant, shop(notice, app))
         // 사람이 카테고리를 고르면 그 가맹점 규칙이 생깁니다(Hooks.learnCategories). 규칙이 있으면 사람의 선택으로 보고 그대로 둡니다.
         val learned = t.merchant.isNotBlank() && Categorizer.rule(s, t.merchant) != null
-        val auto = t.cancelOf == null && !learned && t.categoryId == Categorizer.categorize(s, t.merchant, t.kind)
+        // 가게를 몰라 '확인 필요'로 둔 간편결제 출금(D-48)도 자동으로 정한 것입니다: 짝 알림이 가게를 알려 주면 다시 고르고 확인 필요를 풉니다.
+        val unknown = PayApps.unknown(t) && merchant != t.merchant
+        val auto = t.cancelOf == null && !learned && (t.categoryId == Categorizer.categorize(s, t.merchant, t.kind) || unknown)
         return t.copy(
             merchant = merchant,
             cardLabel = label(t.cardLabel ?: t.issuer.orEmpty(), app),
             categoryId = if (auto && merchant != t.merchant) Categorizer.categorize(s, merchant, t.kind) else t.categoryId,
+            needsReview = t.needsReview && !unknown,
         )
     }
 
