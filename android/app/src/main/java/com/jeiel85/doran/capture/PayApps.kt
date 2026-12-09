@@ -57,14 +57,31 @@ object PayApps {
      * 사람이 고친 것 [before] → [after]에서 배울 것: 알림으로 기록된 간편결제 출금의 가게 이름이나 카테고리를 고친 경우.
      * 배울 것이 없으면 null.
      */
-    fun learn(before: Txn, after: Txn): Pair<String, Learned>? {
-        if (!before.source.captured || before.kind != Kind.EXPENSE || after.kind != Kind.EXPENSE || after.cancelOf != null) return null
-        if (!isPayApp(before.merchant) || before.amount <= 0L) return null
-        val category = after.categoryId ?: return null
-        val merchant = after.merchant.trim().ifEmpty { return null }
-        if (merchant == before.merchant.trim() && category == before.categoryId) return null
-        return key(before.merchant, before.amount) to Learned(merchant, category)
+    fun learn(before: Txn, after: Txn, learned: Map<String, Learned> = emptyMap()): List<Pair<String, Learned>> {
+        if (!before.source.captured || before.kind != Kind.EXPENSE || after.kind != Kind.EXPENSE || after.cancelOf != null) return emptyList()
+        if (!bankIssuer(before.issuer) || before.amount <= 0L) return emptyList()
+        val category = after.categoryId ?: return emptyList()
+        val merchant = after.merchant.trim().ifEmpty { return emptyList() }
+        if (merchant == before.merchant.trim() && category == before.categoryId) return emptyList()
+        val next = Learned(merchant, category)
+        if (isPayApp(before.merchant)) return listOf(key(before.merchant, before.amount) to next)
+        // 이미 배운 것으로 채운 출금("메가커피")을 다시 고친 것이면, 그 출금을 채운 열쇠를 새것으로 바꿉니다(#129 리뷰 — 원래 이름을 잃어
+        // 다시 배우지 못하고 옛 고침을 계속 쓰던 것). 같은 금액·같은 가게·같은 카테고리로 채워진 열쇠만.
+        val was = Learned(before.merchant.trim(), before.categoryId ?: return emptyList())
+        return learned.filter { (k, v) -> v == was && k.endsWith("|" + before.amount) }.keys.map { it to next }
     }
+
+    /**
+     * 은행 이름의 거래인지: 간편결제 출금은 은행 출금 알림에만 있고(카드 결제에는 [apply]를 쓰지 않음), 카드 결제의 가맹점 '네이버페이'는
+     * 지금처럼 가게 규칙으로 배웁니다(#129 리뷰).
+     */
+    fun bankIssuer(issuer: String?): Boolean {
+        val c = issuer?.takeIf { it.isNotBlank() }?.let(Issuers::canonical) ?: return false
+        return Issuers.banks.any { it.name == c }
+    }
+
+    /** [learn]이 맡는 고침인지: 은행 출금의 간편결제 앱 이름 그대로인 것(가족 장부의 가게 규칙으로 배우지 않음). */
+    fun handlesRule(t: Txn): Boolean = bankIssuer(t.issuer) && isPayApp(t.merchant)
 
     fun read(json: String?): Map<String, Learned> {
         val o = json?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return emptyMap()

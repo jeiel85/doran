@@ -62,7 +62,7 @@ class PayAppsTest {
     @Test fun learnsFromAFixAndFillsTheNextSameNameAndAmount() {
         val before = PayApps.apply(out("네이버페이메"), emptyMap(), ruled = false, categoryOk = ok)
         val after = before.copy(merchant = "메가커피", categoryId = "c.cafe", needsReview = false)
-        val add = PayApps.learn(before, after)!!
+        val add = PayApps.learn(before, after).single()
         val learned = PayApps.read(PayApps.write(emptyMap(), add))
         assertEquals(PayApps.Learned("메가커피", "c.cafe"), learned[PayApps.key("네이버페이메", 3_400)])
 
@@ -78,11 +78,28 @@ class PayAppsTest {
 
     @Test fun nothingToLearnWithoutAChangeOrFromManualEntries() {
         val t = out("네이버페이메", category = Defaults.EXPENSE_FALLBACK)
-        assertNull(PayApps.learn(t, t.copy(needsReview = false)))
-        assertNull(PayApps.learn(t.copy(source = Source.MANUAL), t.copy(merchant = "메가커피")))
-        assertNull(PayApps.learn(t, t.copy(kind = Kind.TRANSFER, categoryId = null)))
+        assertTrue(PayApps.learn(t, t.copy(needsReview = false)).isEmpty())
+        assertTrue(PayApps.learn(t.copy(source = Source.MANUAL), t.copy(merchant = "메가커피")).isEmpty())
+        assertTrue(PayApps.learn(t, t.copy(kind = Kind.TRANSFER, categoryId = null)).isEmpty())
         // 카테고리만 고쳐도 배웁니다(가게 이름은 그대로).
-        assertEquals(PayApps.Learned("네이버페이메", "c.cafe"), PayApps.learn(t, t.copy(categoryId = "c.cafe"))!!.second)
+        assertEquals(PayApps.Learned("네이버페이메", "c.cafe"), PayApps.learn(t, t.copy(categoryId = "c.cafe")).single().second)
+    }
+
+    @Test fun cardPurchasesAreNotLearnedHereSoTheirMerchantRuleStays() {
+        // 신용카드 결제의 가맹점 '네이버페이'는 은행 출금이 아니라 여기서 배우지 않고, 가게 규칙으로 배웁니다(#129 리뷰).
+        val card = out("네이버페이").copy(issuer = "신한카드")
+        assertTrue(PayApps.learn(card, card.copy(categoryId = "c.cafe")).isEmpty())
+        assertFalse(PayApps.handlesRule(card))
+        assertTrue(PayApps.handlesRule(out("네이버페이메")))
+    }
+
+    @Test fun correctingAnAlreadyFilledWithdrawalUpdatesItsKey() {
+        val k = PayApps.key("네이버페이메", 3_400)
+        val learned = mapOf(k to PayApps.Learned("메가커피", "c.cafe"), PayApps.key("네이버페이메", 4_000) to PayApps.Learned("메가커피", "c.cafe"))
+        val filled = PayApps.apply(out("네이버페이메"), learned, ruled = false, categoryOk = ok)
+        val fixed = PayApps.learn(filled, filled.copy(merchant = "컴포즈커피"), learned)
+        // 같은 금액의 열쇠만 바꿉니다.
+        assertEquals(listOf(k to PayApps.Learned("컴포즈커피", "c.cafe")), fixed)
     }
 
     @Test fun writeKeepsTheLatestAndAtMostMax() {

@@ -218,14 +218,16 @@ object Hooks {
             val before = Txn.from(c.id, c.before)
             val after = Txn.from(c.id, c.after)
             // 간편결제로 나간 은행 출금의 가게·카테고리를 고치면 같은 이름·금액의 다음 출금에 씁니다(D-48, 이 폰에만).
-            com.jeiel85.doran.capture.PayApps.learn(before, after)?.let { add ->
-                val all = com.jeiel85.doran.capture.PayApps.read(Hub.db.kv(com.jeiel85.doran.capture.PayApps.KV))
-                if (all[add.first] != add.second) Hub.db.setKv(com.jeiel85.doran.capture.PayApps.KV, com.jeiel85.doran.capture.PayApps.write(all, add))
+            run {
+                var all = com.jeiel85.doran.capture.PayApps.read(Hub.db.kv(com.jeiel85.doran.capture.PayApps.KV))
+                val adds = com.jeiel85.doran.capture.PayApps.learn(before, after, all).filter { (k, v) -> all[k] != v }
+                for (add in adds) all = com.jeiel85.doran.capture.PayApps.read(com.jeiel85.doran.capture.PayApps.write(all, add))
+                if (adds.isNotEmpty()) Hub.db.setKv(com.jeiel85.doran.capture.PayApps.KV, com.jeiel85.doran.capture.PayApps.write(all, adds.last()))
             }
             if (after.merchant.isBlank() || after.categoryId == null || before.categoryId == after.categoryId) continue
             // 간편결제 앱 이름만 보이는 출금은 가게 규칙으로 배우지 않습니다(#129 리뷰): 그 이름은 가게가 아니라, 가족 장부에 규칙이 생기면
             // 금액이 다른 다음 출금도 묻지 않고 그 카테고리가 되고, 나만 보는 고침이 가족에게 동기화됩니다. 위의 이 폰 배우기가 맡습니다.
-            if (com.jeiel85.doran.capture.PayApps.isPayApp(after.merchant)) continue
+            if (com.jeiel85.doran.capture.PayApps.handlesRule(after)) continue
             if (after.kind == Kind.TRANSFER || after.cancelOf != null) continue
             val rule = MerchantRule(Categorizer.ruleId(after.merchant), after.merchant, after.categoryId)
             if (Hub.ledger.value.rules[rule.id]?.categoryId != rule.categoryId) Hub.ledger.saveRule(rule)
