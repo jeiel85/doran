@@ -936,7 +936,9 @@ class CaptureProcessor(
             else com.jeiel85.doran.logic.Moves.spent(ledger.value, cur, com.jeiel85.doran.logic.Moves.KEPT)
         ledger.saveTxn(next)
         noteMove(next)
-        if (remember && com.jeiel85.doran.logic.Moves.canRemember(cur)) com.jeiel85.doran.logic.Moves.ruleKey(cur.issuer, cur.merchant)?.let { key ->
+        // 배운 가게로 채운 간편결제 출금(D-48)은 다음 출금이 원래 은행 이름으로 규칙을 찾으니, 그 이름으로 기억합니다(#129 리뷰).
+        val name = PayApps.originalName(cur, PayApps.read(db.kv(PayApps.KV))) ?: cur.merchant
+        if (remember && com.jeiel85.doran.logic.Moves.canRemember(cur)) com.jeiel85.doran.logic.Moves.ruleKey(cur.issuer, name)?.let { key ->
             settings.saveMoveRule(com.jeiel85.doran.data.MoveRule(key, listOfNotNull(cur.issuer, cur.merchant.ifBlank { null }).joinToString(" · "), moved))
         }
     }

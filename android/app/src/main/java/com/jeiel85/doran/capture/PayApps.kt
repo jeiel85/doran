@@ -80,6 +80,16 @@ object PayApps {
         return Issuers.banks.any { it.name == c }
     }
 
+    /**
+     * 배운 것([learned])으로 가게 이름을 바꿔 채운 은행 출금 [t]의 원래 이름(정규화한 것, [key]의 앞부분). 같은 금액·같은 가게로 채운
+     * 열쇠가 하나일 때만, 아니면 null. 옮긴 돈 규칙(`Moves.ruleKey`)은 은행 알림의 원래 이름으로 찾으므로 그 이름으로 기억하는 데 씁니다.
+     */
+    fun originalName(t: Txn, learned: Map<String, Learned>): String? {
+        if (!bankIssuer(t.issuer) || isPayApp(t.merchant)) return null
+        val m = t.merchant.trim()
+        return learned.filter { (k, v) -> v.merchant == m && k.endsWith("|" + t.amount) }.keys.singleOrNull()?.substringBeforeLast('|')
+    }
+
     /** [learn]이 맡는 고침인지: 은행 출금의 간편결제 앱 이름 그대로인 것(가족 장부의 가게 규칙으로 배우지 않음). */
     fun handlesRule(t: Txn): Boolean = bankIssuer(t.issuer) && isPayApp(t.merchant)
 

@@ -102,6 +102,17 @@ class PayAppsTest {
         assertEquals(listOf(k to PayApps.Learned("컴포즈커피", "c.cafe")), fixed)
     }
 
+    @Test fun aFilledWithdrawalRemembersMovesUnderTheBankName() {
+        // 배운 가게로 채운 출금에 '앞으로도 옮긴 돈'을 고르면, 다음 출금이 찾는 원래 은행 이름으로 규칙을 겁니다(#129 리뷰).
+        val learned = mapOf(PayApps.key("네이버페이메", 3_400) to PayApps.Learned("메가커피", "c.cafe"))
+        val filled = PayApps.apply(out("네이버페이메"), learned, ruled = false, categoryOk = ok)
+        val name = PayApps.originalName(filled, learned)!!
+        assertEquals(com.jeiel85.doran.logic.Moves.ruleKey("KB국민은행", "네이버페이메"), com.jeiel85.doran.logic.Moves.ruleKey(filled.issuer, name))
+        // 채운 것이 아니면(금액이 다르거나 원래 이름 그대로) 없음
+        assertNull(PayApps.originalName(filled.copy(amount = 4_000), learned))
+        assertNull(PayApps.originalName(out("네이버페이메"), learned))
+    }
+
     @Test fun writeKeepsTheLatestAndAtMostMax() {
         var json: String? = null
         for (i in 0 until PayApps.MAX + 5) json = PayApps.write(PayApps.read(json), PayApps.key("네이버페이메", i.toLong() + 1) to PayApps.Learned("가게$i", "c.cafe"))
