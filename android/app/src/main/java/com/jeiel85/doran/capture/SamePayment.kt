@@ -133,7 +133,10 @@ object SamePayment {
         val learned = t.merchant.isNotBlank() && Categorizer.rule(s, t.merchant) != null
         // 가게를 몰라 '확인 필요'로 둔 간편결제 출금(D-48)도 자동으로 정한 것입니다: 짝 알림이 가게를 알려 주면 다시 고르고 확인 필요를 풉니다.
         val unknown = PayApps.unknown(t) && merchant != t.merchant
-        val auto = t.cancelOf == null && !learned && (t.categoryId == Categorizer.categorize(s, t.merchant, t.kind) || unknown)
+        // 간편결제 앱 이름 그대로인 은행 출금은 가게 이름 사전으로 정한 게 아니라, 확인 필요가 아니면 사람이 고르거나 이 폰이 배운
+        // 카테고리입니다(그 고침은 가족 가게 규칙에 남지 않음, #129 리뷰). 그래서 확인 필요일 때만 자동으로 봅니다.
+        val byName = if (PayApps.handlesRule(t)) unknown else t.categoryId == Categorizer.categorize(s, t.merchant, t.kind)
+        val auto = t.cancelOf == null && !learned && byName
         return t.copy(
             merchant = merchant,
             cardLabel = label(t.cardLabel ?: t.issuer.orEmpty(), app),

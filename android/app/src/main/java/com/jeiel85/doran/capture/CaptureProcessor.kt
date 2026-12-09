@@ -490,12 +490,13 @@ class CaptureProcessor(
             val original = pickOriginal(ledger.value, mine.asSequence(), p, at)
             if (original != null) first.copy(cancelOf = original.id, categoryId = original.categoryId, merchant = p.merchant ?: original.merchant)
             else first.copy(kind = Kind.INCOME, categoryId = "c.income_etc", memo = ORPHAN_CANCEL_MEMO, needsReview = true)
-        } else first.copy(categoryId = Categorizer.categorize(ledger.value, first.merchant, kind)).let { if (bankOut) payWithdrawal(it) else it }
+        } else first.copy(categoryId = Categorizer.categorize(ledger.value, first.merchant, kind))
         // 은행 입금은 가족이 가계부 통장에서 보낸 돈(가족 돈)인지 봅니다(D-28). 그 돈으로 나가는 출금은 용돈에서 뺍니다.
         val bankIn = p.type == Parsed.Type.DEPOSIT && !p.isCard && !isCancel
         val saved = when {
-            // 가게를 몰라 확인 필요인 간편결제 출금은 쓴 돈으로 남으면 확인 필요를 지키고, 옮긴 돈이면 판정의 확인 필요를 따릅니다(D-48).
-            bankOut -> PayApps.afterJudge(txn, judgeMove(txn))
+            // 간편결제 출금(D-48)은 은행 알림의 원래 이름으로 쓴 돈·옮긴 돈을 먼저 가린 뒤(기억한 규칙이 그 이름에 있음, #129 리뷰),
+            // 쓴 돈으로 남은 것만 배운 가게로 채우거나 확인 필요로 둡니다. 옮긴 돈이면 판정의 확인 필요를 따릅니다.
+            bankOut -> judgeMove(txn).let { if (it.kind == Kind.EXPENSE) payWithdrawal(it) else it }
             bankIn -> com.jeiel85.doran.logic.Moves.fundSource(ledger.value, txn)?.let { com.jeiel85.doran.logic.Moves.asFund(txn, it) } ?: txn
             else -> txn
         }

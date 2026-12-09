@@ -119,6 +119,15 @@ class PayAppsTest {
         assertFalse(joined.needsReview)
     }
 
+    @Test fun aLatePayAppNoticeKeepsAChosenOrLearnedCategory() {
+        // 사람이 '네이버페이메'를 쇼핑으로 고른 것(확인 필요 아님)은 늦게 온 간편결제 알림이 가게를 보태도 카테고리를 바꾸지 않습니다(#129 리뷰).
+        val chosen = out("네이버페이메", category = "c.shopping")
+        val notice = Parsed(issuer = "네이버페이", isCard = true, amount = 3_400, merchant = "메가커피 가산점", type = Parsed.Type.APPROVAL, payMethod = "계좌 간편결제")
+        val joined = SamePayment.enrich(LedgerState(), chosen, notice, "네이버페이")
+        assertTrue(joined.merchant.startsWith("메가커피"))
+        assertEquals("c.shopping", joined.categoryId)
+    }
+
     @Test fun reviewSurvivesTheSpentOrMovedJudgement() {
         val s = LedgerState(members = mapOf("h" to Member("h", "남편", allowance = 350_000)))
         // 쓴 돈으로 남으면 Moves.spent가 지운 확인 필요를 다시 붙입니다(#129 리뷰).
