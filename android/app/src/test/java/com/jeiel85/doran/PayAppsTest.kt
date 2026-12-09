@@ -158,6 +158,21 @@ class PayAppsTest {
         assertSame(judged, PayApps.afterJudge(known, judged))
     }
 
+    @Test fun aSharedPayAppWithdrawalCanStillPairAsAMove() {
+        // 가계부 통장의 '카카오페이_홍길동' 출금이 가게를 몰라 확인 필요여도, 다른 가계부 통장의 같은 금액 입금과 옮긴 돈 한 쌍이 됩니다(#129 리뷰).
+        val a = Account(id = "a.kb", name = "KB", type = AccountType.BANK, ownerId = "h", institution = "KB국민은행")
+        val b = Account(id = "a.sh", name = "신한", type = AccountType.BANK, ownerId = "w", institution = "신한은행")
+        val w = PayApps.apply(out("카카오페이_홍길동", amount = 50_000).copy(private = false, accountId = a.id), emptyMap(), ruled = false, categoryOk = ok)
+        val d = Txn(id = "d1", kind = Kind.INCOME, amount = 50_000, at = 61_000L, accountId = b.id, merchant = "홍길동", memberId = "w",
+            source = Source.SMS, issuer = "신한은행")
+        val s = LedgerState(members = mapOf("h" to Member("h", "남편"), "w" to Member("w", "아내")), accounts = mapOf(a.id to a, b.id to b),
+            txns = mapOf(w.id to w, d.id to d))
+        assertTrue(w.needsReview)
+        assertTrue(com.jeiel85.doran.logic.Moves.linkable(s, w))
+        assertTrue(com.jeiel85.doran.logic.Moves.pairFits(s, w, d))
+        assertFalse(com.jeiel85.doran.logic.Moves.link(w, d).first { it.id == w.id }.needsReview)
+    }
+
     // --- 공유 범위 밖 은행의 가계부 통장---------------------------------------------------------------------
 
     private val kbShared = Account(id = "a.kb", name = "KB국민은행", type = AccountType.BANK, ownerId = "h", institution = "KB국민은행")

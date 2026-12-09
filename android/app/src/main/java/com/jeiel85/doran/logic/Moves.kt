@@ -346,8 +346,9 @@ object Moves {
 
     /** 짝이 될 수 있는 공유 내역: 알림·문자로 기록된 가계부 은행 통장의 출금(지출)·입금(수입). 고정 내역·부모님 폰이 보낸 것은 아님. */
     fun linkable(s: LedgerState, t: Txn): Boolean =
-        !t.private && !t.personal && t.cancelOf == null && !t.needsReview && t.amount > 0 && t.recurringId == null &&
-            (t.kind == Kind.EXPENSE || t.kind == Kind.INCOME) && captured(t) && bankIssuer(t) &&
+        // 가게를 몰라 확인 필요인 간편결제 출금(D-48)도 짝이 됩니다: 그 확인 필요는 가게를 묻는 것이지 금액·종류가 미심쩍은 게 아니라서(#129 리뷰).
+        !t.private && !t.personal && t.cancelOf == null && (!t.needsReview || com.jeiel85.doran.capture.PayApps.unknown(t)) && t.amount > 0 &&
+            t.recurringId == null && (t.kind == Kind.EXPENSE || t.kind == Kind.INCOME) && captured(t) && bankIssuer(t) &&
             s.account(t.accountId)?.type == AccountType.BANK && s.member(t.memberId)?.isSender != true
 
     /**
@@ -410,7 +411,11 @@ object Moves {
         return known >= 2 && (from.length == name.length || from[name.length].let { c -> c !in '가'..'힣' && c != '*' })
     }
 
-    fun link(a: Txn, b: Txn): List<Txn> = listOf(a.copy(move = LINK + b.id), b.copy(move = LINK + a.id))
+    fun link(a: Txn, b: Txn): List<Txn> = listOf(pairedWith(a, b), pairedWith(b, a))
+
+    /** 옮긴 돈 한 쌍이 된 [t]: 가게를 묻던 간편결제 출금(D-48)은 쓴 돈이 아니니 확인 필요를 풉니다. */
+    private fun pairedWith(t: Txn, other: Txn): Txn =
+        t.copy(move = LINK + other.id, needsReview = t.needsReview && !com.jeiel85.doran.capture.PayApps.unknown(t))
 
     /** 두 공유 내역이 옮긴 돈 한 쌍의 조건에 맞는지(짝 표시는 보지 않음): 출금 하나·입금 하나, 같은 금액, 서로 다른 통장([accountsFit]), 앞뒤 [WINDOW]. */
     fun pairFits(s: LedgerState, a: Txn, b: Txn): Boolean =
