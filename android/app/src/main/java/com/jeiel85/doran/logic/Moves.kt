@@ -411,11 +411,9 @@ object Moves {
         return known >= 2 && (from.length == name.length || from[name.length].let { c -> c !in '가'..'힣' && c != '*' })
     }
 
-    fun link(a: Txn, b: Txn): List<Txn> = listOf(pairedWith(a, b), pairedWith(b, a))
-
-    /** 옮긴 돈 한 쌍이 된 [t]: 가게를 묻던 간편결제 출금(D-48)은 쓴 돈이 아니니 확인 필요를 풉니다. */
-    private fun pairedWith(t: Txn, other: Txn): Txn =
-        t.copy(move = LINK + other.id, needsReview = t.needsReview && !com.jeiel85.doran.capture.PayApps.unknown(t))
+    // 가게를 묻던 간편결제 출금(D-48)의 확인 필요는 짝이 돼도 그대로 둡니다: 짝이 풀리면(입금이 지워지거나 '따로 세기') 다시 쓴 돈이 되는데
+    // 그때 확인 필요를 되살릴 근거가 없어서입니다(#129 리뷰).
+    fun link(a: Txn, b: Txn): List<Txn> = listOf(a.copy(move = LINK + b.id), b.copy(move = LINK + a.id))
 
     /** 두 공유 내역이 옮긴 돈 한 쌍의 조건에 맞는지(짝 표시는 보지 않음): 출금 하나·입금 하나, 같은 금액, 서로 다른 통장([accountsFit]), 앞뒤 [WINDOW]. */
     fun pairFits(s: LedgerState, a: Txn, b: Txn): Boolean =

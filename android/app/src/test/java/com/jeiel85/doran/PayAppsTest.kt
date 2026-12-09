@@ -170,7 +170,8 @@ class PayAppsTest {
         assertTrue(w.needsReview)
         assertTrue(com.jeiel85.doran.logic.Moves.linkable(s, w))
         assertTrue(com.jeiel85.doran.logic.Moves.pairFits(s, w, d))
-        assertFalse(com.jeiel85.doran.logic.Moves.link(w, d).first { it.id == w.id }.needsReview)
+        // 짝이 돼도 가게 확인 필요는 남깁니다(짝이 풀리면 다시 쓴 돈이라서).
+        assertTrue(com.jeiel85.doran.logic.Moves.link(w, d).first { it.id == w.id }.needsReview)
     }
 
     // --- 공유 범위 밖 은행의 가계부 통장---------------------------------------------------------------------

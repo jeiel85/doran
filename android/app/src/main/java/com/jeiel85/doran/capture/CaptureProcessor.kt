@@ -428,7 +428,7 @@ class CaptureProcessor(
             if (t.categoryId == null && t.kind != Kind.TRANSFER && t.cancelOf == null) {
                 t.copy(categoryId = Categorizer.categorize(ledger.value, t.merchant, t.kind))
             } else t
-        }.let { t -> if (p.type == Parsed.Type.WITHDRAWAL && !p.isCard && p.cardPaymentTo == null) payWithdrawal(t) else t }
+        }.let { t -> if (bankSpend(p)) payWithdrawal(t) else t }
 
         // 고정지출·고정수입으로 미리 잡아 둔 같은 종류·금액이 있으면 새로 만들지 않고 그 자리를 채웁니다.
         val planned = com.jeiel85.doran.logic.Fixed.planned(ledger.value.txns.values, txn, account.id, cancelNotice = isCancel)
@@ -497,6 +497,8 @@ class CaptureProcessor(
             // 간편결제 출금(D-48)은 은행 알림의 원래 이름으로 쓴 돈·옮긴 돈을 먼저 가린 뒤(기억한 규칙이 그 이름에 있음, #129 리뷰),
             // 쓴 돈으로 남은 것만 배운 가게로 채우거나 확인 필요로 둡니다. 옮긴 돈이면 판정의 확인 필요를 따릅니다.
             bankOut -> judgeMove(txn).let { if (it.kind == Kind.EXPENSE) payWithdrawal(it) else it }
+            // 은행이 낸 체크카드 결제(토스뱅크 등)도 가맹점이 간편결제 앱 이름뿐이면 같습니다(#129 리뷰).
+            bankSpend(p) -> payWithdrawal(txn)
             bankIn -> com.jeiel85.doran.logic.Moves.fundSource(ledger.value, txn)?.let { com.jeiel85.doran.logic.Moves.asFund(txn, it) } ?: txn
             else -> txn
         }
@@ -508,6 +510,13 @@ class CaptureProcessor(
         }
         return Outcome("$PRIVATE_RESULT(공유 범위 밖)" + if (com.jeiel85.doran.logic.Moves.isMoved(saved)) " · $MOVED_NOTE" else "", saved.id)
     }
+
+    /**
+     * 은행 이름으로 나간 돈의 알림인지(D-48): 은행 출금(카드값 아님)과 은행이 낸 체크카드 결제. 이 폰의 간편결제 배우기([PayApps.learn])도
+     * 은행 이름의 거래만 보므로 둘을 같이 다룹니다.
+     */
+    private fun bankSpend(p: Parsed): Boolean =
+        !p.isCard && p.cardPaymentTo == null && (p.type == Parsed.Type.WITHDRAWAL || p.type == Parsed.Type.APPROVAL)
 
     /** 받는 곳이 간편결제 앱인 은행 출금(D-48): 이 폰이 배운 가게로 채우거나 '확인 필요'로 둡니다. */
     private fun payWithdrawal(t: Txn): Txn =
