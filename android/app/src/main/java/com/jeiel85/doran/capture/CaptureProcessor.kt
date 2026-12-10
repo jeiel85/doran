@@ -847,10 +847,12 @@ class CaptureProcessor(
         }
         o.optJSONObject("payApps")?.let { src ->
             // 이 폰에 없는 것만 더합니다(이 폰에서 새로 배운 것이 이깁니다).
-            val cur = PayApps.read(db.kv(PayApps.KV))
-            var json: String? = null
-            for ((k, v) in PayApps.read(src.toString())) if (k !in cur) json = PayApps.write(PayApps.read(json ?: db.kv(PayApps.KV)), k to v)
-            json?.let { db.setKv(PayApps.KV, it) }
+            db.updateKv(PayApps.KV) { old ->
+                val cur = PayApps.read(old)
+                var json: String? = null
+                for ((k, v) in PayApps.read(src.toString())) if (k !in cur) json = PayApps.write(PayApps.read(json ?: old), k to v)
+                json
+            }
         }
     }
 

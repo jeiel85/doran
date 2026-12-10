@@ -344,8 +344,7 @@ fun PayAppsLearnedSection() {
                 SmallButton("지우기", color = P.c.danger) {
                     scope.launch {
                         withContext(Dispatchers.IO) {
-                            val cur = com.jeiel85.doran.capture.PayApps.read(Hub.db.kv(com.jeiel85.doran.capture.PayApps.KV))
-                            Hub.db.setKv(com.jeiel85.doran.capture.PayApps.KV, com.jeiel85.doran.capture.PayApps.remove(cur, key))
+                            Hub.db.updateKv(com.jeiel85.doran.capture.PayApps.KV) { com.jeiel85.doran.capture.PayApps.remove(com.jeiel85.doran.capture.PayApps.read(it), key) }
                         }
                         changed++
                     }

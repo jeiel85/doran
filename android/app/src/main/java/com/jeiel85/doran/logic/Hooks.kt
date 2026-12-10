@@ -218,11 +218,11 @@ object Hooks {
             val before = Txn.from(c.id, c.before)
             val after = Txn.from(c.id, c.after)
             // 간편결제로 나간 은행 출금의 가게·카테고리를 고치면 같은 이름·금액의 다음 출금에 씁니다(D-48, 이 폰에만).
-            run {
-                var all = com.jeiel85.doran.capture.PayApps.read(Hub.db.kv(com.jeiel85.doran.capture.PayApps.KV))
+            Hub.db.updateKv(com.jeiel85.doran.capture.PayApps.KV) { json ->
+                var all = com.jeiel85.doran.capture.PayApps.read(json)
                 val adds = com.jeiel85.doran.capture.PayApps.learn(before, after, all).filter { (k, v) -> all[k] != v }
                 for (add in adds) all = com.jeiel85.doran.capture.PayApps.read(com.jeiel85.doran.capture.PayApps.write(all, add))
-                if (adds.isNotEmpty()) Hub.db.setKv(com.jeiel85.doran.capture.PayApps.KV, com.jeiel85.doran.capture.PayApps.write(all, adds.last()))
+                if (adds.isNotEmpty()) com.jeiel85.doran.capture.PayApps.write(all, adds.last()) else null
             }
             if (after.merchant.isBlank() || after.categoryId == null || before.categoryId == after.categoryId) continue
             // 간편결제 앱 이름만 보이는 출금은 가게 규칙으로 배우지 않습니다(#129 리뷰): 그 이름은 가게가 아니라, 가족 장부에 규칙이 생기면
