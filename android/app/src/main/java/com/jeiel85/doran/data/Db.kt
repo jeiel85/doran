@@ -143,6 +143,22 @@ class Db(context: Context) : SQLiteOpenHelper(context, "doran.db", null, 5) {
     }
     fun setKv(k: String, v: String) = setKv(writableDatabase, k, v)
 
+    /**
+     * kv 하나를 읽고 고쳐 쓰기를 한 번에(#132 리뷰): 같은 열쇠를 고치는 다른 쪽과 겹치면 뒤에 쓴 것이 앞의 고침을 되돌렸습니다
+     * (배운 가게 두 개를 빨리 지우면 하나가 되살아남). 이 열쇠의 모든 쓰기는 이것으로. [f]가 null을 주면 쓰지 않습니다.
+     * 읽기도 같은 쓰기 트랜잭션(EXCLUSIVE) 안에서 하므로 다른 쓰기와 겹치지 않습니다. 따로 잠금(`@Synchronized`)을 잡지 않습니다:
+     * `Ledger.putAll`이 트랜잭션 안에서 `readableDatabase`로 이 도우미의 잠금을 기다리면 서로 막힙니다(#132 리뷰).
+     */
+    fun updateKv(k: String, f: (String?) -> String?) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val cur = db.rawQuery("SELECT v FROM kv WHERE k = ?", arrayOf(k)).use { if (it.moveToFirst()) it.getString(0) else null }
+            f(cur)?.let { setKv(db, k, it) }
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
     // --- 수집 기록 ----------------------------------------------------------------------------
 
     data class CaptureRow(

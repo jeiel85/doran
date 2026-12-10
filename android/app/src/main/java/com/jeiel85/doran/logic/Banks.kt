@@ -5,6 +5,7 @@ import com.jeiel85.doran.data.LedgerState
 import com.jeiel85.doran.model.Account
 import com.jeiel85.doran.model.AccountType
 import com.jeiel85.doran.model.Kind
+import com.jeiel85.doran.model.Member
 import com.jeiel85.doran.model.Txn
 
 /**
@@ -76,6 +77,16 @@ object Banks {
         val bank = a.institution?.takeIf { it.isNotBlank() } ?: return false
         val owner = s.member(a.ownerId) ?: return false
         return owner.sharesPicked && !owner.shares(bank)
+    }
+
+    /**
+     * 공유 범위를 [before] → [after]로 바꿔 새로 [outOfScope]가 되는 그 사람의 가계부 통장(#131): 범위를 바꾸는 자리에서 바로
+     * 가계부에서 내릴지 묻습니다. 바꾸기 전에도 범위 밖이던 통장은 자산 화면 카드가 맡으니 넣지 않습니다.
+     */
+    fun newlyOutOfScope(s: LedgerState, before: Member, after: Member): List<Account> {
+        val was = s.copy(members = s.members + (before.id to before))
+        val now = s.copy(members = s.members + (after.id to after))
+        return s.accounts.values.filter { it.ownerId == after.id && outOfScope(now, it) && !outOfScope(was, it) }.sortedBy { it.order }
     }
 
     /** 통장 [bank]에 이은 체크카드들(돈이 그 통장에서 나감). */

@@ -55,10 +55,13 @@ fun ShareScreen(memberId: String, nav: Nav) {
     var opened by remember(memberId) { mutableStateOf(m.share to m.shareIssuers.toSet()) }
     val changedElsewhere = (m.share to m.shareIssuers.toSet()) != opened && m.shareBy != id.myMemberId
     var moveAsk by remember { mutableStateOf<List<com.jeiel85.doran.model.Txn>>(emptyList()) }
+    var hideAsk by remember { mutableStateOf<List<com.jeiel85.doran.model.Account>>(emptyList()) }
 
     SubScreen(if (isMe) "내 공유 범위" else "${m.name} 공유 범위", { nav.back() }, bottom = {
         PrimaryButton("저장", enabled = !picked || issuers.isNotEmpty()) {
             val saved = draft.copy(shareBy = id.myMemberId, allowance = allowance.toLongOrNull() ?: 0)
+            // 은행을 범위에서 빼면 그 가계부 통장은 알림이 더 오지 않아 잔액이 멈춥니다(D-48, #131): 저장 전 상태로 가려 그 자리에서 묻습니다.
+            val stale = com.jeiel85.doran.logic.Banks.newlyOutOfScope(Hub.ledger.value, m, saved)
             Hub.ledger.saveMember(saved)
             // 정한 결제만 보내면, 보내는 카드는 가족 카드(D-20). 카드 설정에서 다시 끌 수 있어요.
             if (saved.sharesPicked) s.accounts.values.filter {
@@ -73,7 +76,7 @@ fun ShareScreen(memberId: String, nav: Nav) {
                 it.memberId == m.id && !it.private && !it.personal && it.kind == com.jeiel85.doran.model.Kind.EXPENSE && it.cancelOf == null &&
                     it.source.captured && it.at in p && it.issuer != null && !saved.shares(it.issuer) && now.account(it.accountId)?.family != true
             } else emptyList()
-            if (past.isEmpty()) nav.back() else moveAsk = past
+            if (stale.isNotEmpty()) { hideAsk = stale; moveAsk = past } else if (past.isEmpty()) nav.back() else moveAsk = past
         }
     }) {
         if (changedElsewhere) item {
@@ -132,7 +135,27 @@ fun ShareScreen(memberId: String, nav: Nav) {
                 style = MaterialTheme.typography.bodySmall, color = P.c.inkFaint)
         }
     }
-    if (moveAsk.isNotEmpty()) MovePastDialog(moveAsk) { moveAsk = emptyList(); nav.back() }
+    if (hideAsk.isNotEmpty()) HideStaleDialog(hideAsk, isMe, m.name) { hideAsk = emptyList(); if (moveAsk.isEmpty()) nav.back() }
+    else if (moveAsk.isNotEmpty()) MovePastDialog(moveAsk) { moveAsk = emptyList(); nav.back() }
+}
+
+/** 범위에서 뺀 은행의 가계부 통장을 순자산에서 뺄지(숨기기) 묻는 창(D-48, #131). 자산 화면의 '알림이 더 오지 않는 통장' 카드와 같은 일. */
+@Composable
+private fun HideStaleDialog(list: List<com.jeiel85.doran.model.Account>, isMe: Boolean, name: String, onDone: () -> Unit) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDone, containerColor = P.c.bg,
+        title = { Text("이 통장을 가계부에서 내릴까요?") },
+        text = { Text(list.joinToString(", ") { it.name } + ": " + (if (isMe) "이제" else "이제 ${name}의") +
+            " 공유 범위 밖 은행이라 새 알림은 나만 보는 통장으로 가요. 그대로 두면 지금 잔액이 멈춘 채 순자산에 남아요. " +
+            "숨겨도 지난 내역은 그대로예요.") },
+        confirmButton = { androidx.compose.material3.TextButton({
+            // 창을 연 사이 동기화로 바뀐 통장(잔액 맞춤 등)을 덮지 않게 지금 것을 다시 읽어 숨김만 바꿉니다(#132 리뷰).
+            list.forEach { Hub.ledger.setAccountHidden(it.id, true) }
+            Undo.show("통장 ${list.size}개를 숨겼어요 · 지난 내역은 그대로예요", restore = { list.forEach { Hub.ledger.setAccountHidden(it.id, it.hidden) } })
+            onDone()
+        }) { Text("순자산에서 빼기(숨기기)", color = P.c.apricot) } },
+        dismissButton = { androidx.compose.material3.TextButton(onDone) { Text("그대로 두기") } },
+    )
 }
 
 /** 범위를 좁힌 뒤 이번 달 가계부에 이미 올라간 범위 밖 내역을 내 용돈으로 옮길지 묻는 창. */
