@@ -121,6 +121,22 @@ class PayAppsTest {
         assertEquals("가게${PayApps.MAX + 4}", all[PayApps.key("네이버페이메", PayApps.MAX + 5L)]!!.merchant)
     }
 
+    @Test fun aWronglyLearnedShopCanBeRemoved() {
+        // #131: 설정에서 잘못 배운 가게를 지우면 다음 같은 출금은 다시 확인 필요로 남습니다.
+        val coffee = PayApps.key("네이버페이메", 3_400)
+        val lunch = PayApps.key("카카오페이", 9_000)
+        var all = PayApps.read(PayApps.write(emptyMap(), coffee to PayApps.Learned("메가커피", "c.cafe")))
+        all = PayApps.read(PayApps.write(all, lunch to PayApps.Learned("김밥천국", "c.food")))
+        val left = PayApps.read(PayApps.remove(all, coffee))
+        assertEquals(setOf(lunch), left.keys)
+        assertEquals(left, PayApps.read(PayApps.remove(left, "없는 열쇠")))
+        val next = PayApps.apply(out("네이버페이메"), left, ruled = false, categoryOk = ok)
+        assertEquals("네이버페이메", next.merchant)
+        assertTrue(next.needsReview)
+        assertEquals(PayApps.describe(coffee), Pair(coffee.substringBefore('|'), 3_400L))
+        assertNull(PayApps.describe("이름만"))
+    }
+
     @Test fun aLatePayAppNoticeFillsTheShopAndClearsReview() {
         val t = PayApps.apply(out("네이버페이메"), emptyMap(), ruled = false, categoryOk = ok)
         val notice = Parsed(issuer = "네이버페이", isCard = true, amount = 3_400, merchant = "메가커피 가산점", type = Parsed.Type.APPROVAL, payMethod = "계좌 간편결제")
@@ -191,5 +207,22 @@ class PayAppsTest {
         assertFalse(Banks.outOfScope(state(husband, kbShared), kbShared.copy(ownerId = null)))
         val card = kbShared.copy(id = "a.card", type = AccountType.CARD, institution = "신한카드")
         assertFalse(Banks.outOfScope(state(husband, card), card))
+    }
+
+    @Test fun narrowingTheScopeAsksOnlyForNewlyStaleBanks() {
+        // #131: 공유 범위 화면에서 은행을 빼는 그 자리에서 물을 통장. 이미 범위 밖이던 통장·다른 사람 통장·숨긴 통장은 넣지 않습니다.
+        val shinhan = Account(id = "a.sh", name = "신한", type = AccountType.BANK, ownerId = "h", institution = "신한은행")
+        val wifes = kbShared.copy(id = "a.wkb", ownerId = "w")
+        val hidden = kbShared.copy(id = "a.kb2", hidden = true)
+        val all = Member("h", "남편")
+        val picked = Member("h", "남편", share = Member.SHARE_PICKED, shareIssuers = listOf("현대카드", "신한은행"))
+        val s = LedgerState(members = mapOf("h" to all, "w" to Member("w", "아내")),
+            accounts = listOf(kbShared, shinhan, wifes, hidden).associateBy { it.id })
+        assertEquals(listOf(kbShared), Banks.newlyOutOfScope(s, all, picked))
+        // 이미 KB를 뺀 범위에서 신한까지 빼면 신한만
+        val fewer = picked.copy(shareIssuers = listOf("현대카드"))
+        assertEquals(listOf(shinhan), Banks.newlyOutOfScope(s.copy(members = s.members + ("h" to picked)), picked, fewer))
+        // 넓히면 없음
+        assertTrue(Banks.newlyOutOfScope(s, picked, all).isEmpty())
     }
 }

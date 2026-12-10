@@ -317,6 +317,51 @@ fun MoveRulesSection() {
     }
 }
 
+/**
+ * 알림 자동 기록 화면 안: 간편결제 출금에서 배운 가게(D-48, kv [com.jeiel85.doran.capture.PayApps.KV], 이 폰에만). 잘못 배운 것은
+ * 그 출금을 다시 고치는 것 말고는 지울 길이 없어서(#131) 여기서 보고 지웁니다. 최근에 배운 것부터.
+ */
+@Composable
+fun PayAppsLearnedSection() {
+    val s by Hub.ledger.state.collectAsStateWithLifecycle()
+    val tick = rememberResumeTick()
+    var changed by remember { mutableIntStateOf(0) }
+    var all by remember { mutableStateOf(false) }
+    val learned by produceState(emptyList<Pair<String, com.jeiel85.doran.capture.PayApps.Learned>>(), tick, changed) {
+        value = withContext(Dispatchers.IO) {
+            com.jeiel85.doran.capture.PayApps.read(Hub.db.kv(com.jeiel85.doran.capture.PayApps.KV)).entries.map { it.key to it.value }.reversed()
+        }
+    }
+    val scope = rememberCoroutineScope()
+    if (learned.isEmpty()) return
+    Spacer(Modifier.height(20.dp))
+    SectionTitle("간편결제 출금에서 배운 가게")
+    SoftCard(padding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
+        (if (all) learned else learned.take(SHOWN)).forEach { (key, v) ->
+            val (name, amount) = com.jeiel85.doran.capture.PayApps.describe(key) ?: (key to 0L)
+            val category = s.categories[v.categoryId]?.name ?: "기타"
+            ListRow("$name ${Fmt.won(amount)}", "${v.merchant} · ${com.jeiel85.doran.logic.Josa.ro(category)} 채워요", Icons.Rounded.AutoMode, P.c.apricot) {
+                SmallButton("지우기", color = P.c.danger) {
+                    scope.launch {
+                        withContext(Dispatchers.IO) {
+                            val cur = com.jeiel85.doran.capture.PayApps.read(Hub.db.kv(com.jeiel85.doran.capture.PayApps.KV))
+                            Hub.db.setKv(com.jeiel85.doran.capture.PayApps.KV, com.jeiel85.doran.capture.PayApps.remove(cur, key))
+                        }
+                        changed++
+                    }
+                }
+            }
+        }
+        if (learned.size > SHOWN) TextButton({ all = !all }) {
+            Text(if (all) "접기" else "모두 보기 (${learned.size}개)", color = P.c.inkSoft)
+        }
+    }
+    Text("이 폰에만 있어요. 지우면 다음 같은 출금은 다시 '확인 필요'로 남아요", style = MaterialTheme.typography.bodySmall, color = P.c.inkFaint,
+        modifier = Modifier.padding(start = 8.dp, top = 4.dp))
+}
+
+private const val SHOWN = 10
+
 /** 홈에 띄우는 "실패·예정 알림이 내역으로 기록돼 있어요 N건" 카드(#13). 답하면(지우기·그대로 두기) 사라집니다. */
 @Composable
 fun FailedRecordsCard(nav: Nav) {

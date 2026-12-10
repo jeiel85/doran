@@ -111,4 +111,15 @@ object PayApps {
     }
 
     const val MAX = 300
+
+    /** 배운 것에서 [key]를 뺀 kv 값(#131 — 잘못 배운 가게를 지우는 길). 없는 열쇠면 그대로. */
+    fun remove(all: Map<String, Learned>, key: String): String =
+        JSONObject().apply { all.forEach { (k, v) -> if (k != key) put(k, JSONObject().put("merchant", v.merchant).put("categoryId", v.categoryId)) } }.toString()
+
+    /** 화면에 보일 열쇠 [key]의 은행 알림 이름(정규화한 것)과 금액. 모양이 어긋나면 null. */
+    fun describe(key: String): Pair<String, Long>? {
+        val name = key.substringBeforeLast('|', "").ifEmpty { return null }
+        val amount = key.substringAfterLast('|').toLongOrNull() ?: return null
+        return name to amount
+    }
 }
