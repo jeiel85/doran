@@ -191,6 +191,15 @@ class Ledger(private val db: Db, val hlc: Hlc) {
     fun saveHousehold(h: Household) = put(T.HOUSEHOLD, Household.ID, h.json())
     fun saveMember(m: Member) = put(T.MEMBER, m.id, m.json())
     fun saveAccount(a: Account) = put(T.ACCOUNT, a.id, a.json())
+
+    /**
+     * 통장 [id]의 숨김만 바꿉니다: 지금 장부의 것을 다시 읽어 고치므로, 확인 창·되돌리기를 기다리는 사이 동기화로 바뀐 다른 칸
+     * (잔액 맞춤·이름 등)을 예전 모습으로 덮지 않습니다(#132 리뷰). 없거나 이미 그 값이면 그대로.
+     */
+    fun setAccountHidden(id: String, hidden: Boolean) {
+        val cur = value.accounts[id] ?: return
+        if (cur.hidden != hidden) saveAccount(cur.copy(hidden = hidden))
+    }
     fun saveCategory(c: Category) = put(T.CATEGORY, c.id, c.json())
     fun saveTxn(t: Txn, auto: Boolean = false) = put(T.TXN, t.id, t.json(), auto)
     fun saveBudget(b: Budget) = if (b.amount <= 0) delete(T.BUDGET, b.id) else put(T.BUDGET, b.id, b.json())

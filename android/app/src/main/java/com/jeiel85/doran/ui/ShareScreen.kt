@@ -149,8 +149,9 @@ private fun HideStaleDialog(list: List<com.jeiel85.doran.model.Account>, isMe: B
             " 공유 범위 밖 은행이라 새 알림은 나만 보는 통장으로 가요. 그대로 두면 지금 잔액이 멈춘 채 순자산에 남아요. " +
             "숨겨도 지난 내역은 그대로예요.") },
         confirmButton = { androidx.compose.material3.TextButton({
-            list.forEach { Hub.ledger.saveAccount(it.copy(hidden = true)) }
-            Undo.show("통장 ${list.size}개를 숨겼어요 · 지난 내역은 그대로예요", restore = { list.forEach { Hub.ledger.saveAccount(it) } })
+            // 창을 연 사이 동기화로 바뀐 통장(잔액 맞춤 등)을 덮지 않게 지금 것을 다시 읽어 숨김만 바꿉니다(#132 리뷰).
+            list.forEach { Hub.ledger.setAccountHidden(it.id, true) }
+            Undo.show("통장 ${list.size}개를 숨겼어요 · 지난 내역은 그대로예요", restore = { list.forEach { Hub.ledger.setAccountHidden(it.id, it.hidden) } })
             onDone()
         }) { Text("순자산에서 빼기(숨기기)", color = P.c.apricot) } },
         dismissButton = { androidx.compose.material3.TextButton(onDone) { Text("그대로 두기") } },

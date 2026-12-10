@@ -111,8 +111,8 @@ fun AssetsScreen(nav: Nav) {
                         " 순자산에 들어가 있어요.", style = MaterialTheme.typography.bodySmall, color = P.c.inkSoft)
                     Spacer(Modifier.height(6.dp))
                     SmallButton("순자산에서 빼기(숨기기)") {
-                        Hub.ledger.saveAccount(a.copy(hidden = true))
-                        Undo.show("${a.name} 통장을 숨겼어요 · 지난 내역은 그대로예요", restore = { Hub.ledger.saveAccount(a) })
+                        Hub.ledger.setAccountHidden(a.id, true)
+                        Undo.show("${a.name} 통장을 숨겼어요 · 지난 내역은 그대로예요", restore = { Hub.ledger.setAccountHidden(a.id, a.hidden) })
                     }
                 }
             }
