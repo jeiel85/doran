@@ -107,6 +107,8 @@ val DoongjiFont = FontFamily(face(400), face(500), face(600), face(700), face(80
 /** 금액은 고정폭 숫자로 줄을 맞춥니다. */
 val Money = TextStyle(fontFeatureSettings = "tnum", fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp)
 
+/** 앱의 글은 늘 한국어입니다. 기기 언어가 달라도 낱말 중간에서 줄을 바꾸지 않게 글의 언어를 못 박습니다. */
+private val Korean = androidx.compose.ui.text.intl.LocaleList("ko-KR")
 /** 한글이 낱말 가운데에서 잘리지 않게 어절 단위로 줄을 바꿉니다(안드로이드 13부터, 그 아래는 그대로). */
 private val Words = androidx.compose.ui.text.style.LineBreak(
     strategy = androidx.compose.ui.text.style.LineBreak.Strategy.HighQuality,
@@ -133,14 +135,14 @@ fun DoranTheme(theme: String, content: @Composable () -> Unit) {
         displayLarge = base.displayLarge.copy(fontFamily = f, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.8).sp, fontSize = 52.sp, lineHeight = 58.sp),
         displayMedium = base.displayMedium.copy(fontFamily = f),
         displaySmall = base.displaySmall.copy(fontFamily = f, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.0).sp, fontSize = 36.sp),
-        headlineLarge = base.headlineLarge.copy(fontFamily = f, lineBreak = Words), headlineMedium = base.headlineMedium.copy(fontFamily = f, lineBreak = Words),
-        headlineSmall = base.headlineSmall.copy(fontFamily = f, lineBreak = Words, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, fontSize = 24.sp),
-        titleLarge = base.titleLarge.copy(fontFamily = f, lineBreak = Words, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp, fontSize = 21.sp),
-        titleMedium = base.titleMedium.copy(fontFamily = f, lineBreak = Words, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp, fontSize = 17.sp),
-        titleSmall = base.titleSmall.copy(fontFamily = f, lineBreak = Words, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.1).sp, fontSize = 15.sp),
-        bodyLarge = base.bodyLarge.copy(fontFamily = f, lineBreak = Words, letterSpacing = 0.sp, fontSize = 16.sp),
-        bodyMedium = base.bodyMedium.copy(fontFamily = f, lineBreak = Words, letterSpacing = 0.sp, fontSize = 14.sp, lineHeight = 21.sp),
-        bodySmall = base.bodySmall.copy(fontFamily = f, lineBreak = Words, letterSpacing = 0.sp, fontSize = 12.5.sp, lineHeight = 18.sp),
+        headlineLarge = base.headlineLarge.copy(fontFamily = f, lineBreak = Words, localeList = Korean), headlineMedium = base.headlineMedium.copy(fontFamily = f, lineBreak = Words, localeList = Korean),
+        headlineSmall = base.headlineSmall.copy(fontFamily = f, lineBreak = Words, localeList = Korean, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, fontSize = 24.sp),
+        titleLarge = base.titleLarge.copy(fontFamily = f, lineBreak = Words, localeList = Korean, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp, fontSize = 21.sp),
+        titleMedium = base.titleMedium.copy(fontFamily = f, lineBreak = Words, localeList = Korean, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp, fontSize = 17.sp),
+        titleSmall = base.titleSmall.copy(fontFamily = f, lineBreak = Words, localeList = Korean, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.1).sp, fontSize = 15.sp),
+        bodyLarge = base.bodyLarge.copy(fontFamily = f, lineBreak = Words, localeList = Korean, letterSpacing = 0.sp, fontSize = 16.sp),
+        bodyMedium = base.bodyMedium.copy(fontFamily = f, lineBreak = Words, localeList = Korean, letterSpacing = 0.sp, fontSize = 14.sp, lineHeight = 21.sp),
+        bodySmall = base.bodySmall.copy(fontFamily = f, lineBreak = Words, localeList = Korean, letterSpacing = 0.sp, fontSize = 12.5.sp, lineHeight = 18.sp),
         labelLarge = base.labelLarge.copy(fontFamily = f, fontWeight = FontWeight.Bold, letterSpacing = 0.sp, fontSize = 15.sp),
         labelMedium = base.labelMedium.copy(fontFamily = f, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp, fontSize = 12.5.sp),
         labelSmall = base.labelSmall.copy(fontFamily = f, letterSpacing = 0.sp, fontSize = 11.sp),

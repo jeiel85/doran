@@ -89,3 +89,10 @@ fun DayBloom(month: Int, spent: Long, ref: Long, day: Int, max: Dp, modifier: Mo
     val (col, row, _) = SceneGeo.cell(SceneDay(spent, 0, false), true, ref, day)
     SceneTile(SceneArt.flowerRes(month), 212, col, row, max * (0.5f + 0.5f * (SceneGeo.bloom(spent, ref) / 1.2f)), modifier, zoom = 1.3f)
 }
+
+/** 아직 피지 않은 달의 봉오리. */
+@Composable
+fun MonthBud(month: Int, size: Dp, modifier: Modifier = Modifier) {
+    val (col, row, _) = SceneGeo.cell(SceneDay(0, 0, false), false, 1, month)
+    SceneTile(SceneArt.flowerRes(month), 212, col, row, size, modifier, zoom = 1.3f)
+}

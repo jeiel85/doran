@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -56,7 +58,9 @@ fun Onboarding(pendingInvite: String? = null) {
             Spacer(Modifier.height(20.dp))
             Text("둥지", style = MaterialTheme.typography.displayLarge, color = P.c.ink)
             Text("우리 가족 살림이 모이는 한 장부", style = MaterialTheme.typography.titleMedium, color = P.c.skySoft)
-            SceneView(remember { sampleScene() }, key = "welcome", summary = "달과 가지 그림", note = null, onOpen = {}, modifier = Modifier.bleed(24.dp).fillMaxWidth())
+            // 시작·합류 단추가 첫 눈에 보이도록 그림 높이를 남는 만큼만 씁니다.
+            val room = (LocalConfiguration.current.screenHeightDp - 590).coerceIn(240, 460).dp
+            SceneView(remember { sampleScene() }, key = "welcome", summary = "달과 가지 그림", note = null, onOpen = {}, modifier = Modifier.bleed(24.dp).fillMaxWidth().heightIn(max = room))
         } else {
             Spacer(Modifier.height(12.dp))
             Image(painterResource(if (step == "sender") R.drawable.art_capture else R.drawable.art_family), null, Modifier.fillMaxWidth().height(190.dp), contentScale = ContentScale.Fit)
