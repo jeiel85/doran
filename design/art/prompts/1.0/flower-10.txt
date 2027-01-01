@@ -1,0 +1,9 @@
+Use your image generation tool with the attached picture ONLY as the reference for rendering style, lighting and level of detail (premium feature-animation CG botanical, soft backlight, translucent petals). Make ONE square image (1024x1024, highest quality) and save the PNG in the current folder as m10b.png.
+A sheet of NINE isolated botanical sprites of Korean persimmon (gam) for film compositing: ripe glowing orange persimmon fruits with brown four-lobed caps, a few leaves turning orange and russet.
+Perfectly regular grid of 3 columns x 3 rows, exactly one sprite centred per cell, generous empty space between cells, nothing touching or overlapping a neighbour. Every sprite grows UPWARD from one short thin brown twig stub at the exact bottom centre of its own cell.
+Row 1: three different full layered rosettes of five to eight scarlet maple leaves; each about 80% of the cell.
+Row 2: (1) medium group of three vermilion leaves; (2) small group of two orange leaves; (3) one round closed reddish-brown swelling bud on a short spur; about 60%, 42% and 36% of the cell.
+Row 3: (1) a pair of small yellow-green maple leaves; (2) one single small green maple leaf; (3) tiny tight brown winter bud; about 40%, 28% and 18% of the cell.
+No birds, no moon, no nest, no long branches.
+Background: one perfectly flat uniform pure magenta #FF00FF everywhere, no gradient, no cast shadow, no magenta reflections on the objects.
+No text, no letters, no numbers, no lines, no borders.

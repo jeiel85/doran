@@ -340,7 +340,7 @@ fun ChipRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> U
     Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), content = content)
 }
 
-/** 둥근 끝 진행 막대. 1을 넘으면 넘친 부분을 코랄로. */
+/** 둥근 끝 진행 막대. 1을 넘으면 넘친 부분을 지출색으로. */
 @Composable
 fun Progress(ratio: Float, color: Color = P.c.pine, modifier: Modifier = Modifier, height: Dp = 10.dp) {
     val anim by animateFloatAsState(ratio.coerceIn(0f, 1.5f), tween(700), label = "progress")

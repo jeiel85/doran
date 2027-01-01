@@ -1,0 +1,4 @@
+Use your image generation tool with the attached picture ONLY as the reference for rendering style, lighting and richness (premium feature-animation CG, soft warm backlight, natural materials). Make ONE square image (1024x1024, highest quality) and save the PNG in the current folder as ill-capture.png.
+A single isolated subject for film compositing, centred, filling about 80% of the image: one small round blue-and-white flycatcher bird (cobalt blue head and back, white belly) flying to the left with wings raised, carrying a small folded cream paper slip in its beak, one loose feather behind it; nothing else.
+Background: one perfectly flat uniform pure magenta #FF00FF everywhere, no gradient, no cast shadow, no ground, no magenta reflections or magenta-coloured parts on the objects.
+No text, no letters, no numbers, no currency signs, no logos, no lines, no borders, no people, no faces.
