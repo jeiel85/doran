@@ -106,7 +106,8 @@ fun AccountDetailScreen(aid: String, nav: Nav) {
                 }
             }
         }
-        item {
+        // 신용카드에는 적을 줄이 없습니다. 빈 판이 남지 않게 통째로 내놓지 않습니다.
+        if (a.type == AccountType.BANK || a.type == AccountType.CHECK || tracked) item {
             Spacer(Modifier.height(14.dp))
             SoftCard(padding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
                 if (a.type == AccountType.BANK) {

@@ -325,7 +325,7 @@ private fun Root(nav: Nav) {
 @Composable
 private fun MainTabs(nav: Nav) {
     Box(Modifier.fillMaxSize()) {
-        AnimatedContent(nav.tab, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "tab") { tab ->
+        AnimatedContent(nav.tab, Modifier.underDock(), transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "tab") { tab ->
             when (tab) {
                 Tab.HOME -> HomeScreen(nav)
                 Tab.LEDGER -> LedgerScreen(nav)

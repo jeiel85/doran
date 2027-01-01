@@ -3,7 +3,8 @@ package com.jeiel85.doran.ui
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -41,7 +42,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -76,16 +79,32 @@ val MIST = 34.dp
 
 /**
  * 막대와 알 뒤를 바탕색으로 덮습니다. 스크롤을 어디서 멈춰도 금액이 막대나 알에 반쯤 걸쳐 보이지 않고, 그 위에서 옅어지며 사라집니다.
- * 덮인 자리에 있는 줄은 보이지 않으므로 눌리지도 않게 합니다.
+ * 덮인 줄이 눌리지 않게 하는 일은 내용 쪽의 [underDock]이 맡습니다.
  */
 @Composable
 fun DockMist(modifier: Modifier) {
     val bg = P.c.bg
-    Box(modifier.fillMaxWidth().height(navBarBottom(DOCK + MIST)).drawBehind {
+    Spacer(modifier.fillMaxWidth().height(navBarBottom(DOCK + MIST)).drawBehind {
         val end = MIST.toPx() / size.height
         drawRect(Brush.verticalGradient(0f to bg.copy(alpha = 0f), end * 0.4f to bg.copy(alpha = 0.5f), end * 0.72f to bg, 1f to bg))
-    }, contentAlignment = Alignment.BottomCenter) {
-        Box(Modifier.fillMaxWidth().height(navBarBottom(DOCK)).pointerInput(Unit) { detectTapGestures { } })
+    })
+}
+
+/** [DockMist]에 덮여 보이지 않는 자리에서는 누르기만 막습니다. 거기서 시작한 밀기는 그대로 목록을 움직입니다. */
+@Composable
+fun Modifier.underDock(): Modifier {
+    val covered = with(LocalDensity.current) { navBarBottom(DOCK).toPx() }
+    return pointerInput(covered) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            if (down.position.y < size.height - covered) return@awaitEachGesture
+            var moved = false
+            while (true) {
+                val c = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
+                if (!c.pressed) { if (!moved) c.consume(); break }
+            }
+        }
     }
 }
 
