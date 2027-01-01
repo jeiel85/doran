@@ -684,7 +684,7 @@ fun Field(label: String, value: String, onChange: (String) -> Unit, placeholder:
 fun Keypad(onAdd: (Long) -> Unit, onDigit: (String) -> Unit, onBack: () -> Unit, onOperator: (Char) -> Unit, onDone: () -> Unit) {
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     fun tick() = haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-    Column(Modifier.fillMaxWidth().background(P.c.surface).padding(horizontal = 12.dp, vertical = 8.dp)) {
+    Column(Modifier.fillMaxWidth().background(P.c.surface).padding(horizontal = pageSide(12.dp, 736.dp), vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(1_000L to "+1천", 10_000L to "+1만", 50_000L to "+5만", 100_000L to "+10만").forEach { (n, label) ->
                 Box(Modifier.weight(1f).height(38.dp).clip(leaf(12.dp)).background(P.c.surface2)
