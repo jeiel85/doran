@@ -338,7 +338,7 @@ fun SettingsScreen(nav: Nav) {
 @Composable
 private fun PwField(label: String, value: String, onChange: (String) -> Unit) {
     OutlinedTextField(value, onChange, label = { Text(label) }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), shape = leaf(16.dp))
 }
 
 /** 설정 줄의 한 달 시작일 설명: 가족 공통 날짜와, 이 폰만 다르게 보면 그 날짜(D-33). */

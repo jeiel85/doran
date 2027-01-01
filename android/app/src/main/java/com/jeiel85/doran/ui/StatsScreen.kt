@@ -73,7 +73,7 @@ fun StatsScreen(nav: Nav) {
     val byMember = Stats.byMember(entries, kind, s)
     val top = Stats.topMerchants(entries)
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = navBarBottom(120.dp))) {
+    LazyColumn(Modifier.fillMaxSize().skyWash(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = navBarBottom(120.dp))) {
         item {
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { offset++ }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "이전", tint = P.c.ink) }
@@ -88,8 +88,8 @@ fun StatsScreen(nav: Nav) {
         }
         item {
             SoftCard {
-                Box(Modifier.fillMaxWidth().height(230.dp), contentAlignment = Alignment.Center) {
-                    Donut(cats.take(chartColors.size).mapIndexed { i, (_, v) -> chartColors[i] to v }, Modifier.size(220.dp), thickness = 26.dp) {
+                Box(Modifier.fillMaxWidth().height(280.dp), contentAlignment = Alignment.Center) {
+                    TreeRings(cats.take(chartColors.size).mapIndexed { i, (_, v) -> chartColors[i] to v }, Modifier.size(272.dp)) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(if (kind == Kind.EXPENSE) "쓴 돈" else "번 돈", style = MaterialTheme.typography.bodySmall, color = P.c.inkSoft)
                             Text(Fmt.won(total), style = MaterialTheme.typography.titleLarge.merge(Money), color = P.c.ink)
@@ -106,7 +106,7 @@ fun StatsScreen(nav: Nav) {
                 if (cats.isEmpty()) Text("이 달 내역이 없어요", style = MaterialTheme.typography.bodyMedium, color = P.c.inkSoft)
                 cats.forEachIndexed { i, (cid, v) ->
                     val cat = s.category(cid)
-                    Row(Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                    Row(Modifier.fillMaxWidth().clip(leaf(12.dp))
                         .clickable { nav.go(Route.CategoryTxns(cid, p.label.toString())) }.padding(vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(10.dp).clip(CircleShape).background(chartColors.getOrElse(i) { P.c.inkFaint }))

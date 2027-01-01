@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 위젯 고르는 화면의 보기. 금액은 예시입니다 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="18dp">
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="46"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/w_title"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:text="1월에 쓴 돈"
+            android:textColor="@color/widget_soft"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/w_amount"
+            android:layout_width="match_parent"
+            android:layout_height="38dp"
+            android:autoSizeMaxTextSize="28sp"
+            android:autoSizeMinTextSize="12sp"
+            android:autoSizeTextType="uniform"
+            android:fontFeatureSettings="tnum"
+            android:gravity="center_vertical"
+            android:maxLines="1"
+            android:text="822,100원"
+            android:textColor="@color/widget_ink"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/w_sub"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:maxLines="3"
+            android:text="1,433,400원 더 쓸 수 있어요"
+            android:textColor="@color/widget_soft"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+    <ImageView
+        android:id="@+id/w_scene"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_marginTop="6dp"
+        android:layout_weight="54"
+        android:importantForAccessibility="no"
+        android:scaleType="fitEnd"
+        android:src="@drawable/widget_scene" />
+</LinearLayout>

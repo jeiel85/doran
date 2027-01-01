@@ -6,6 +6,7 @@
 //        sender-pull (host-sender 가구가 어머니 링크 키로 받은 내역 보기) | kick-senders (보내는 가족 기기를 모두 내보냄)
 //        host (가짜 남편이 가구를 만들고 초대 코드 출력) | push-hyundai (가짜 남편의 현대카드 결제)
 //        leave (이 가짜 기기를 서버에서 지움 — 운영 서버 시험 뒤 정리)
+//        invite (이미 만든 가구의 초대 링크를 하나 더 — PC 웹을 로컬 중계에 연결해 볼 때)
 //        demo (host 뒤 에뮬레이터가 아내로 합류하면, 스토어 화면용 예시 장부를 채움 — 로컬 중계에서만)
 //        host-wife (가짜 아내가 가구를 만들고 초대 링크 출력 — 에뮬레이터가 남편으로 합류)
 //        share <구성원 이름> <카드사,은행|all> (가짜 아내가 그 구성원의 공유 범위를 바꿈 — DECISIONS.md D-19)
@@ -147,6 +148,15 @@ if (cmd === "join") {
   });
   // 앱과 같은 초대 링크 형식(Pairing.link): #m.<비밀값>.<초대한 사람 이름>
   console.log("https://jeiel85.github.io/doran/join/#m." + b64(secret) + "." + b64(Buffer.from("남편")));
+} else if (cmd === "invite") {
+  // 이미 만든 가구의 초대 링크를 하나 더 냅니다(PC 웹을 로컬 중계에 연결해 볼 때).
+  const secret = crypto.randomBytes(32);
+  const bundle = { v: 1, role: "member", space: st.space, hk: st.hk, name: "우리집", inviter: "남편" };
+  await call("POST", `/v1/spaces/${st.space}/invites`, st.token, {
+    inviteId: b64(sha256(secret)), role: "member", ttlSec: 1800,
+    bundle: seal(hkdf(secret, "doran invite v1"), Buffer.from(JSON.stringify(bundle)), "doran1|invite"),
+  });
+  console.log("https://jeiel85.github.io/doran/join/#m." + b64(secret) + "." + b64(Buffer.from("남편")));
 } else if (cmd === "host-wife") {
   // 가짜 아내: 가구를 만들고 '함께 쓸 사람' 초대 링크를 출력합니다(에뮬레이터가 남편으로 합류).
   await register(st);
@@ -272,8 +282,10 @@ if (cmd === "join") {
   if (!wife) throw new Error("아내 구성원을 아직 못 찾았어요(에뮬레이터가 먼저 합류해야 함)");
   const H = st.memberId, M = "motherMember0000000000";
   // 에뮬레이터 시간대(UTC)에서 자연스러운 시각으로 보이게 UTC로 만듭니다.
-  const day = (d, h = 12, m = 0) => Date.UTC(2026, 10, d, h, m);
-  const prev = (mo, d, h = 12) => Date.UTC(2026, 10 - mo, d, h, 0);
+  // DEMO_MONTH=2027-01 처럼 주면 그 달의 장부를 만듭니다(기본 2026-11). 폰의 날짜도 그 달 17일쯤으로 맞춥니다.
+  const [Y, Mo] = (process.env.DEMO_MONTH ?? "2026-11").split("-").map(Number);
+  const day = (d, h = 12, m = 0) => Date.UTC(Y, Mo - 1, d, h, m);
+  const prev = (mo, d, h = 12) => Date.UTC(Y, Mo - 1 - mo, d, h, 0);
   const items = [
     ["member", M, { name: "어머니", role: "sender", color: 2, deviceIds: [], allowance: 0, order: 2, removed: false }],
     ["account", "husbandCard00000000000", { name: "현대카드", type: "card", ownerId: H, institution: "현대카드", hidden: true }],
@@ -298,7 +310,7 @@ if (cmd === "join") {
       createdBy: "demo", createdAt: at, needsReview: false, toAccountId: extra.to ?? null }]);
   const HY = ["accHyundai000000000000", { issuer: "현대카드", label: "현대카드(1234)" }], SH = ["accShinhan000000000000", { issuer: "신한카드", label: "신한카드(5678)" }];
   t(0, "i", 3850000, day(10, 9), "accKB00000000000000000", "c.salary", "(주)둥지 급여", H, { source: "sms", issuer: "KB국민은행" });
-  t(0, "i", 2400000, day(15, 9), "accKB00000000000000000", "c.salary", "11월 급여", wife, { source: "sms", issuer: "KB국민은행" });
+  t(0, "i", 2400000, day(15, 9), "accKB00000000000000000", "c.salary", `${Mo}월 급여`, wife, { source: "sms", issuer: "KB국민은행" });
   const spend = [
     [1, "c.food", "이마트 성수점", 86400, wife, SH], [2, "c.cafe", "스타벅스 성수점", 12300, H, HY], [2, "c.transit", "카카오T", 8900, H, HY],
     [3, "c.food", "배달의민족", 32500, wife, SH], [4, "c.shopping", "쿠팡", 45900, wife, SH], [5, "c.medical", "온누리약국", 21000, M, ["accMomCard000000000000", { issuer: "현대카드", label: "현대카드(9012)" }]],

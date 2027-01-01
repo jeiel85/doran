@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,6 +34,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.jeiel85.doran.R
 import com.jeiel85.doran.sync.Pairing
+import com.jeiel85.doran.ui.scene.SceneBird
+import com.jeiel85.doran.ui.scene.SceneDay
+import com.jeiel85.doran.ui.scene.SceneGeo
+import com.jeiel85.doran.ui.scene.SceneModel
 
 /** 처음 실행: 새 가계부 시작 / 가족 가계부 합류 / 보내기만(부모님 폰). */
 @Composable
@@ -44,16 +47,23 @@ fun Onboarding(pendingInvite: String? = null) {
     var myName by remember { mutableStateOf("") }
     var homeName by remember { mutableStateOf("우리집") }
 
-    Column(Modifier.fillMaxSize().background(P.c.bg).statusBarsPadding().navigationBarsPadding().imePadding()
-        .verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)) {
-        Spacer(Modifier.height(24.dp))
-        Image(painterResource(R.drawable.art_hero), null, Modifier.fillMaxWidth().height(250.dp), contentScale = ContentScale.Fit)
+    // 첫 화면은 하늘이 맨 위까지 이어지게 상태 표시줄 띠를 걷습니다.
+    androidx.compose.runtime.DisposableEffect(step) { TopStrip.open = step == "welcome"; onDispose { TopStrip.open = false } }
+    Column(Modifier.fillMaxSize().background(P.c.bg).then(if (step == "welcome") Modifier.background(skyBrush()) else Modifier.skyWash(360.dp))
+        .statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+      Column(Modifier.readable(560.dp)) {
+        if (step == "welcome") {
+            Spacer(Modifier.height(20.dp))
+            Text("둥지", style = MaterialTheme.typography.displayLarge, color = P.c.ink)
+            Text("우리 가족 살림이 모이는 한 장부", style = MaterialTheme.typography.titleMedium, color = P.c.skySoft)
+            SceneView(remember { sampleScene() }, key = "welcome", summary = "달과 가지 그림", note = null, onOpen = {}, modifier = Modifier.bleed(24.dp).fillMaxWidth())
+        } else {
+            Spacer(Modifier.height(12.dp))
+            Image(painterResource(if (step == "sender") R.drawable.art_capture else R.drawable.art_family), null, Modifier.fillMaxWidth().height(190.dp), contentScale = ContentScale.Fit)
+        }
         Spacer(Modifier.height(12.dp))
         when (step) {
             "welcome" -> {
-                Text("둥지", style = MaterialTheme.typography.displaySmall, color = P.c.pine)
-                Text("우리 가족 살림이 모이는 한 장부", style = MaterialTheme.typography.titleMedium, color = P.c.ink)
-                Spacer(Modifier.height(16.dp))
                 Feature("art_capture", "카드·은행 알림이 오면 바로 장부에", "앱 알림과 문자를 읽어 같은 결제는 한 번만 기록해요")
                 Feature("art_family", "부부가 같은 장부를 실시간으로", "부모님 카드 알림도 사람별로 받아 합계에 더해요")
                 Feature("art_cat_bank", "달력·자산·예산·통계 한눈에", "내용은 우리 폰에서만 열리게 암호화해요")
@@ -64,7 +74,7 @@ fun Onboarding(pendingInvite: String? = null) {
                 Spacer(Modifier.height(10.dp))
                 Text("부모님 폰처럼 카드 알림을 보내기만 할 거예요 →", style = MaterialTheme.typography.bodyMedium, color = P.c.inkSoft,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { step = "sender" }.padding(12.dp))
+                    modifier = Modifier.fillMaxWidth().clip(leaf(12.dp)).clickable { step = "sender" }.padding(12.dp))
             }
             "start" -> {
                 Text("가계부를 만들어요", style = MaterialTheme.typography.headlineSmall, color = P.c.ink)
@@ -95,7 +105,16 @@ fun Onboarding(pendingInvite: String? = null) {
             }
         }
         Spacer(Modifier.height(32.dp))
+      }
     }
+}
+
+/** 처음 화면의 보기 그림: 이 달의 꽃이 핀 가지와 새 두 마리. 숫자는 적지 않습니다. */
+private fun sampleScene(): SceneModel {
+    val now = java.time.LocalDate.now()
+    val n = now.lengthOfMonth()
+    val days = List(n) { i -> SceneDay(if (i % 7 == 3 || i % 11 == 5) 0 else (20_000 + 55_000 * (1 + SceneGeo.jitter(i, 5))).toLong(), if (i == 9 || i == 16) 1 else 0, i % 6 == 2) }
+    return SceneModel(days, n * 2 / 3, 0.44f, 0.10f, now.monthValue, listOf(SceneBird(0, true), SceneBird(1, true)), listOf(0.5f))
 }
 
 @Composable

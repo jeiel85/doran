@@ -43,7 +43,6 @@ import com.jeiel85.doran.model.Txn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private val BANK_HERO = listOf(Color(0xFF2B3A67), Color(0xFF1E2747))
 private const val SHOWN = 300
 
 /** 들어온 돈·나간 돈만 보기(0 전체, 1 들어온 돈, 2 나간 돈). */
@@ -85,7 +84,7 @@ fun AccountDetailScreen(aid: String, nav: Nav) {
             when {
                 a.type == AccountType.CARD -> {
                     val c = Stats.card(s, a)
-                    HeroCard(BANK_HERO, R.drawable.art_cat_bank, "갚을 돈", Fmt.won(-Stats.balance(s, a))) {
+                    HeroCard(R.drawable.art_cat_bank, "갚을 돈", Fmt.won(-Stats.balance(s, a))) {
                         Spacer(Modifier.height(16.dp))
                         HeroStats(listOfNotNull(
                             Stat("이번 달 쓴 돈", Fmt.won(c.monthSpent)),
@@ -93,16 +92,16 @@ fun AccountDetailScreen(aid: String, nav: Nav) {
                         ))
                     }
                 }
-                !tracked -> HeroCard(BANK_HERO, R.drawable.art_cat_bank, "이번 달 쓴 돈", Fmt.won(Stats.card(s, a).monthSpent)) {
+                !tracked -> HeroCard(R.drawable.art_cat_bank, "이번 달 쓴 돈", Fmt.won(Stats.card(s, a).monthSpent)) {
                     Spacer(Modifier.height(16.dp))
                     HeroStats(listOf(Stat("돈이 나가는 통장", s.accounts[a.payFromId ?: ""]?.name ?: "모름")))
                 }
-                else -> HeroCard(BANK_HERO, R.drawable.art_cat_bank, if (a.type.asset) "지금 잔액" else "갚을 돈",
+                else -> HeroCard(R.drawable.art_cat_bank, if (a.type.asset) "지금 잔액" else "갚을 돈",
                     Fmt.won(Stats.balance(s, a).let { if (a.type.asset) it else -it })) {
                     Spacer(Modifier.height(16.dp))
                     HeroStats(listOf(
                         Stat("${Fmt.month(p.label)} 들어온 돈", Fmt.won(sum(1))),
-                        Stat("나간 돈", Fmt.won(sum(-1)), Color(0xFFFFB4A8)),
+                        Stat("나간 돈", Fmt.won(sum(-1)), P.c.expense),
                     ))
                 }
             }
@@ -162,11 +161,11 @@ fun PrivateBankScreen(bank: String, nav: Nav) {
         IconButton(onClick = { nav.go(Route.PrivateBankEdit(bank)) }) { Icon(Icons.Rounded.Edit, "고치기", tint = P.c.ink) }
     }) {
         item {
-            HeroCard(BANK_HERO, R.drawable.art_cat_bank, "지금 잔액 · 나만 봐요", v?.balance?.let(Fmt::won) ?: "잔액 모름") {
+            HeroCard(R.drawable.art_cat_bank, "지금 잔액 · 나만 봐요", v?.balance?.let(Fmt::won) ?: "잔액 모름") {
                 Spacer(Modifier.height(10.dp))
                 Text(v?.balanceAt?.let { "은행 알림이나 직접 적은 잔액으로 ${Fmt.relative(it)} 맞추고, 그 뒤 드나든 돈을 더했어요" }
                     ?: "이 은행 알림에 잔액이 적혀 오면 그때부터 보여요. 연필로 지금 잔액을 적을 수도 있어요",
-                    style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.78f))
+                    style = MaterialTheme.typography.bodySmall, color = P.c.skySoft)
             }
         }
         item {

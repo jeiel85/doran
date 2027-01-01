@@ -65,7 +65,7 @@ object Notifier {
     private fun builder(context: Context, channel: String, title: String, text: String) =
         NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_stat_doran)
-            .setColor(0xFF2E7A62.toInt())
+            .setColor(0xFF0E6664.toInt())
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
@@ -87,7 +87,7 @@ object Notifier {
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra(EXTRA_NEW, true),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(context, STATUS)
-            .setSmallIcon(R.drawable.ic_stat_doran).setColor(0xFF2E7A62.toInt())
+            .setSmallIcon(R.drawable.ic_stat_doran).setColor(0xFF0E6664.toInt())
             .setContentTitle(title).setContentText(text)
             .setOngoing(true).setOnlyAlertOnce(true).setSilent(true).setShowWhen(false)
             .setPriority(NotificationCompat.PRIORITY_MIN)

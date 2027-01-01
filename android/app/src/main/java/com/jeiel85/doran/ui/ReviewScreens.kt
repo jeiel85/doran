@@ -172,7 +172,7 @@ fun ClosingCard(s: LedgerState, p: Period, today: LocalDate, me: String?, sender
         Spacer(Modifier.height(8.dp))
         steps.forEachIndexed { i, (title, sub, go) ->
             val done = remember(tick) { Hub.local.checked(key(i)) }
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = go).padding(vertical = 8.dp),
+            Row(Modifier.fillMaxWidth().clip(leaf(12.dp)).clickable(onClick = go).padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { Hub.local.setChecked(key(i), !done); tick++ }) {
                     Icon(if (done) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,

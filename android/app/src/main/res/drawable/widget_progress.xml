@@ -10,7 +10,7 @@
         <clip>
             <shape>
                 <corners android:radius="4dp" />
-                <solid android:color="@color/pine" />
+                <solid android:color="@color/widget_ink" />
             </shape>
         </clip>
     </item>

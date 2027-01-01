@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Photo
 import androidx.compose.material.icons.rounded.Devices
@@ -362,7 +361,7 @@ fun InviteScreen(role: String, nav: Nav, presetName: String? = null) {
                 }, style = MaterialTheme.typography.bodyMedium, color = P.c.inkSoft, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(20.dp))
                 val inv = invite
-                Box(Modifier.size(300.dp).clip(RoundedCornerShape(28.dp)).background(Color.White).padding(18.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(300.dp).clip(leaf(28.dp)).background(Color.White).padding(18.dp), contentAlignment = Alignment.Center) {
                     when {
                         joined -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(Icons.Rounded.CheckCircle, null, tint = P.c.pine, modifier = Modifier.size(72.dp))
@@ -492,7 +491,7 @@ fun JoinPanel(needName: Boolean, preset: String? = null, onDone: () -> Unit) {
         }
         null -> Column {
             if (invited != null) {
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(P.c.pineSoft).padding(16.dp),
+                Row(Modifier.fillMaxWidth().clip(leaf(18.dp)).background(P.c.pineSoft).padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Image(painterResource(R.drawable.art_family), null, Modifier.size(56.dp))
                     Spacer(Modifier.width(12.dp))

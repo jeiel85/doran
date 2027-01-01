@@ -8,7 +8,9 @@ plugins {
 
 // Firebase 설정은 배포 환경마다 따로 둡니다(README "Firebase"). 없으면 실시간 깨우기 없이
 // 주기 동기화로 동작하고 설정 화면에 그 사실을 그대로 보여 줍니다(DECISIONS.md D-9).
-val hasFirebaseConfig = file("google-services.json").exists()
+// 시험판(-Papp.suffix=.debug)은 쓰고 있는 앱 옆에 따로 깔립니다. 그 패키지로는 Firebase에 등록돼 있지 않아 설정을 쓰지 않습니다.
+val testSuffix = providers.gradleProperty("app.suffix").orNull
+val hasFirebaseConfig = file("google-services.json").exists() && testSuffix == null
 if (hasFirebaseConfig) apply(plugin = "com.google.gms.google-services")
 
 val appVersion = providers.gradleProperty("app.version").orElse("0.1.0").get()
@@ -84,6 +86,7 @@ android {
 
     buildTypes {
         debug {
+            testSuffix?.let { applicationIdSuffix = it }
             buildConfigField("String", "RELAY_URL", "\"$debugRelayUrl\"")
         }
         release {

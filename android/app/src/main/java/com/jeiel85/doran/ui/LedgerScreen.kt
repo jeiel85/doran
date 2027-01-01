@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -155,12 +154,12 @@ fun LedgerScreen(nav: Nav) {
             .filter { memberFilter == null || it.first.memberId == memberFilter }.groupBy({ it.second }, { it.first })
     }
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().skyWash()) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 12.dp, end = 8.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { month = ym.minusMonths(1).toString() }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "이전 달", tint = P.c.ink) }
             // 달 이름을 누르면 오늘로 돌아옵니다.
             Text(Fmt.month(ym), style = MaterialTheme.typography.titleLarge, color = P.c.ink,
-                modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable {
+                modifier = Modifier.clip(leaf(10.dp)).clickable {
                     month = YearMonth.now(Fmt.zone).toString(); selected = LocalDate.now(Fmt.zone).toString()
                 }.padding(horizontal = 4.dp, vertical = 2.dp))
             IconButton(onClick = { month = ym.plusMonths(1).toString() }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "다음 달", tint = P.c.ink) }
@@ -235,7 +234,7 @@ fun LedgerScreen(nav: Nav) {
                     }
                     // 고른 날에 잡힌 정기결제(아직 안 나감).
                     planned[sel].orEmpty().forEach { rule -> item(key = "p${rule.id}") {
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { nav.go(Route.RecurringEdit(rule.id)) }
+                        Row(Modifier.fillMaxWidth().clip(leaf(14.dp)).clickable { nav.go(Route.RecurringEdit(rule.id)) }
                             .padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(rule.name, style = MaterialTheme.typography.bodyMedium, color = P.c.inkSoft)
@@ -278,10 +277,10 @@ private fun open(nav: Nav, e: Entry) {
 
 @Composable
 fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    Row(Modifier.clip(RoundedCornerShape(14.dp)).background(P.c.surface2).border(1.dp, P.c.line, RoundedCornerShape(14.dp)).padding(3.dp)) {
+    Row(Modifier.clip(leaf(14.dp)).background(P.c.surface2).border(1.dp, P.c.line, leaf(14.dp)).padding(3.dp)) {
         options.forEachIndexed { i, o ->
             Box(
-                Modifier.clip(RoundedCornerShape(11.dp)).background(if (i == selected) P.c.surface else Color.Transparent)
+                Modifier.clip(leaf(11.dp)).background(if (i == selected) P.c.surface else Color.Transparent)
                     .clickable { onSelect(i) }.padding(horizontal = 12.dp, vertical = 6.dp),
             ) {
                 Text(o, style = MaterialTheme.typography.labelMedium, color = if (i == selected) P.c.ink else P.c.inkFaint)
@@ -306,11 +305,13 @@ fun CalendarGrid(ym: YearMonth, byDay: Map<LocalDate, Pair<Long, Long>>, selecte
     // 시스템 글꼴을 키우면 줄·칸 높이도 같이 늘려 금액 위아래가 잘리지 않게 합니다(#66 리뷰).
     val density = LocalDensity.current
     val dims = remember(density, oneKind) { CalendarSize.of(oneKind) { sp -> with(density) { sp.sp.toDp().value } } }
+    // 꽃 크기의 기준은 그 달 날들입니다.
+    val ref = remember(byDay, ym) { com.jeiel85.doran.ui.scene.SceneGeo.sizeRef(byDay.filterKeys { YearMonth.from(it) == ym }.values.map { com.jeiel85.doran.ui.scene.SceneDay(it.first, 0, false) }) }
     Column {
         Row(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
             listOf("일", "월", "화", "수", "목", "금", "토").forEachIndexed { i, d ->
                 Text(d, Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium,
-                    color = when (i) { 0 -> P.c.expense; 6 -> P.c.income; else -> P.c.inkSoft })
+                    color = when (i) { 0 -> P.c.expense; 6 -> P.c.transfer; else -> P.c.inkSoft })
             }
         }
         for (r in 0 until rows) {
@@ -318,7 +319,7 @@ fun CalendarGrid(ym: YearMonth, byDay: Map<LocalDate, Pair<Long, Long>>, selecte
             Row(Modifier.fillMaxWidth().height(dims.row.dp)) {
                 for (c in 0 until 7) {
                     val d = start.plusDays((r * 7 + c).toLong())
-                    DayCell(d, YearMonth.from(d) == ym, byDay[d], planned[d] ?: 0, d == overDay, d == selected, d == today, oneKind, moved, dims, Modifier.weight(1f).fillMaxHeight()) { onSelect(d) }
+                    DayCell(d, YearMonth.from(d) == ym, byDay[d], if (moved) 0 else ref, planned[d] ?: 0, d == overDay, d == selected, d == today, oneKind, moved, dims, Modifier.weight(1f).fillMaxHeight()) { onSelect(d) }
                 }
             }
         }
@@ -349,7 +350,7 @@ private val CellMoneyBig = Money.copy(fontSize = 12.5.sp, lineHeight = CalendarS
 
 @Composable
 private fun DayCell(
-    d: LocalDate, inMonth: Boolean, sums: Pair<Long, Long>?, planned: Long, isOver: Boolean, isSel: Boolean, isToday: Boolean, oneKind: Boolean, moved: Boolean,
+    d: LocalDate, inMonth: Boolean, sums: Pair<Long, Long>?, bloomRef: Long, planned: Long, isOver: Boolean, isSel: Boolean, isToday: Boolean, oneKind: Boolean, moved: Boolean,
     dims: CalendarSize.Dims, modifier: Modifier, onClick: () -> Unit,
 ) {
     val (ex, inc) = sums ?: (0L to 0L)
@@ -371,7 +372,7 @@ private fun DayCell(
     // 옮긴 돈 보기에서는 부호 없이 이체 색으로(쓴 돈이 아니라서).
     val exText = if (ex > 0) (if (moved) "" else "-") + Fmt.cell(ex) else null
     val incText = if (inc > 0) "+" + Fmt.cell(inc) else null
-    val shape = RoundedCornerShape(10.dp)
+    val shape = leaf(10.dp)
     val overColor = P.c.expense
     Column(
         modifier.padding(1.dp).clip(shape)
@@ -382,20 +383,25 @@ private fun DayCell(
             .clearAndSetSemantics { contentDescription = spoken; selected = isSel; role = Role.Button }
             .padding(horizontal = 3.dp, vertical = 3.dp),
     ) {
-        Box(
-            Modifier.size(dims.dayBox.dp).then(if (isToday) Modifier.clip(CircleShape).background(P.c.pine) else Modifier),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                "${d.dayOfMonth}", fontSize = 12.sp, fontWeight = if (isToday) FontWeight.ExtraBold else FontWeight.SemiBold,
-                color = when {
-                    isToday -> Color.White
-                    !inMonth -> P.c.inkFaint.copy(alpha = 0.6f)
-                    d.dayOfWeek == DayOfWeek.SUNDAY || com.jeiel85.doran.logic.Holidays.isHoliday(d) -> P.c.expense
-                    d.dayOfWeek == DayOfWeek.SATURDAY -> P.c.income
-                    else -> P.c.ink
-                },
-            )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(dims.dayBox.dp).then(if (isToday) Modifier.clip(CircleShape).background(P.c.pine) else Modifier),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "${d.dayOfMonth}", fontSize = 12.sp, fontWeight = if (isToday) FontWeight.ExtraBold else FontWeight.SemiBold,
+                    color = when {
+                        isToday -> P.c.onPine
+                        !inMonth -> P.c.inkFaint.copy(alpha = 0.6f)
+                        d.dayOfWeek == DayOfWeek.SUNDAY || com.jeiel85.doran.logic.Holidays.isHoliday(d) -> P.c.expense
+                        d.dayOfWeek == DayOfWeek.SATURDAY -> P.c.transfer
+                        else -> P.c.ink
+                    },
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            // 그날 쓴 만큼 큰 꽃(홈의 가지와 같은 규칙). 금액을 읽기 전에 많이 쓴 날이 먼저 보입니다.
+            if (bloomRef > 0 && inMonth) com.jeiel85.doran.ui.scene.DayBloom(d.monthValue, ex, bloomRef, d.dayOfMonth, 22.dp)
         }
         Spacer(Modifier.weight(1f))
         val expense = (if (moved) P.c.transfer else P.c.expense).copy(alpha = fade)

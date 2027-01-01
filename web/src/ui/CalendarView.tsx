@@ -1,14 +1,16 @@
 /** 비주얼식 달력(D-30): 칸마다 지출 -, 수입 +, 오른쪽에 그 주 합계. 날을 누르면 그날 내역. */
-import { useMemo, useState } from "preact/hooks";
+import { useMemo } from "preact/hooks";
 import { addDays, atDay, millis, parseDay, todayDay, weekday, ymKey } from "../core/date";
 import { cell } from "../core/fmt";
 import { PC_SELF, byDay, calendarRange, entries } from "../ledger/stats";
 import { LedgerView } from "./LedgerView";
 import type { Ctx } from "./Main";
+import { DayBloom } from "./Scene";
+import { sizeRef } from "../scene/scene";
 
 const HEAD = ["일", "월", "화", "수", "목", "금", "토"];
 
-export function CalendarView({ ctx }: { ctx: Ctx }) {
+export function CalendarView({ ctx, picked, setPicked }: { ctx: Ctx; picked: string | null; setPicked: (d: string | null) => void }) {
   const s = ctx.engine.state;
   const [from, to] = calendarRange(ctx.ym);
   // 앞뒤 달 날짜도 흐리게 보여 주므로 달력 범위 전체를 읽고, 용돈 월 합계 줄은 그 달 1일에 둡니다(Stats.entries summaryAt).
@@ -16,7 +18,8 @@ export function CalendarView({ ctx }: { ctx: Ctx }) {
     { label: ctx.ym, start: from, end: to, startMs: millis(from), endMs: millis(to), key: ymKey(ctx.ym) },
     PC_SELF, true, millis(atDay(ctx.ym, 1))), [s, from, to]);
   const days = useMemo(() => byDay(all), [all]);
-  const [picked, setPicked] = useState<string | null>(null);
+  // 꽃 크기의 기준은 그 달 날들입니다(홈의 가지와 같은 규칙).
+  const ref = useMemo(() => sizeRef([...days].filter(([d]) => parseDay(d).m === ctx.ym.m).map(([, v]) => ({ spent: v[0], income: 0, planned: false }))), [days, ctx.ym.m]);
   const today = todayDay();
   const weeks: string[][] = [];
   for (let d = from; d < to; d = addDays(d, 7)) weeks.push([0, 1, 2, 3, 4, 5, 6].map((i) => addDays(d, i)));
@@ -38,7 +41,7 @@ export function CalendarView({ ctx }: { ctx: Ctx }) {
                 return (
                   <button key={d} class={`cal-cell w${weekday(d)}${other ? " other" : ""}${d === today ? " today" : ""}${picked === d ? " on" : ""}`}
                     onClick={() => setPicked(picked === d ? null : d)} aria-label={`${d} 지출 ${v?.[0] ?? 0}원 수입 ${v?.[1] ?? 0}원`}>
-                    <span class="dnum">{parseDay(d).d}</span>
+                    <span class="cal-day"><span class="dnum">{parseDay(d).d}</span>{v && !other && <DayBloom month={ctx.ym.m} spent={v[0]} day={parseDay(d).d} sizeBase={ref} />}</span>
                     {v && v[0] > 0 && <span class="k-e">-{cell(v[0])}</span>}
                     {v && v[1] > 0 && <span class="k-i">+{cell(v[1])}</span>}
                   </button>

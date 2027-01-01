@@ -1,7 +1,7 @@
 import { DEFAULT_CATEGORIES } from "./defaults";
 import {
-  type Account, type AllowanceSummary, type Budget, type Category, type Household, type Json, type Link, type Member,
-  type Recurring, type Txn, T, accountFrom, allowanceFrom, budgetFrom, categoryFrom, householdFrom, linkFrom, memberFrom,
+  type Account, type AllowanceSummary, type Budget, type Category, type Goal, type Household, type Json, type Link, type Member,
+  type Recurring, type Txn, T, accountFrom, allowanceFrom, budgetFrom, categoryFrom, goalFrom, householdFrom, linkFrom, memberFrom,
   recurringFrom, txnFrom,
 } from "./model";
 
@@ -17,6 +17,7 @@ export class LedgerState {
   readonly txns = new Map<string, Txn>();
   readonly budgets = new Map<string, Budget>();
   readonly recurrings = new Map<string, Recurring>();
+  readonly goals = new Map<string, Goal>();
   readonly allowances = new Map<string, AllowanceSummary>();
   readonly links = new Map<string, Link>();
   /** 저장할 때 덮어쓸 원래 JSON. 키는 "type:id". */
@@ -41,6 +42,7 @@ export class LedgerState {
         case T.TXN: this.txns.set(r.id, txnFrom(r.id, o)); break;
         case T.BUDGET: this.budgets.set(r.id, budgetFrom(r.id, o)); break;
         case T.RECURRING: this.recurrings.set(r.id, recurringFrom(r.id, o)); break;
+        case T.GOAL: this.goals.set(r.id, goalFrom(r.id, o)); break;
         case T.ALLOWANCE: this.allowances.set(r.id, allowanceFrom(r.id, o)); break;
         case T.LINK: this.links.set(r.id, linkFrom(r.id, o)); break;
       }
