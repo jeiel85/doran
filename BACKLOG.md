@@ -6,7 +6,7 @@
 
 - [ ] PC 웹 그림에 계좌를 이은 저축 목표의 알도 그리기: 웹에 계좌 잔액 계산(폰 `Stats.balance`)을 옮겨야 함 · `web/src/ledger/model.ts` `goalFrom`, `web/src/ui/Main.tsx`
 - [ ] PC 웹의 나갈 고정지출에서 월 용돈 규칙의 공휴일 앞당김(D-27·D-38)을 폰과 같게: 공휴일 표를 웹에 옮겨야 함. 지금은 정한 날로 두어 표시되는 날짜만 다를 수 있고 금액은 같음 · `web/src/ledger/stats.ts` `dueDates`
-- [ ] Play 스토어 등록정보 바꾸기(글·그림은 `design/play/`에 준비됨): 1.0.0을 내는 날 콘솔에서 교체 · `design/play/listing-ko.md`
+- [x] Play 스토어 등록정보를 1.0.0 글·그림으로 교체: 2027-01-01 검토에 냄(간단한 설명·자세한 설명·아이콘·그래픽 이미지·휴대전화 스크린샷 7장, AI 생성 라벨은 아이콘과 그래픽 이미지) · `design/play/listing-ko.md`
 
 ## 전체 점검에서 미룬 것 (2026-12-03)
 
