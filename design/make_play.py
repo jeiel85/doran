@@ -2,7 +2,7 @@
 
     python design/make_play.py
 
-재료는 design/play/source/: 예시 장부(scripts/fake-peer.mjs demo)로 찍은 1080x2400 화면과, 실제 장면 코드로 그린 투명 장면(scene-light·scene-dark).
+재료는 design/play/source/: 예시 장부(scripts/fake-peer.mjs demo)를 넣은 1080x2400 화면(탭 화면은 실제 화면 코드를 Robolectric으로 그림)과, 실제 장면 코드로 그린 투명 장면(scene-light·scene-dark).
 - icon-512.png: 앱 아이콘 512x512
 - feature-1024x500.png: 그래픽 이미지(투명 없음)
 - github-social-1280x640.png, docs/assets/og.jpg: 링크 미리보기(GitHub Settings에는 손으로 올림)
