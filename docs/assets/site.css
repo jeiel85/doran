@@ -18,7 +18,7 @@
   }
 }
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; overflow-x: clip; } /* 화면 폭(100vw)으로 펼친 구역이 세로 막대 폭만큼 넘쳐 가로 막대가 생기지 않게 */
 body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font); line-height: 1.6; letter-spacing: -.01em; word-break: keep-all; overflow-wrap: anywhere; }
 a { color: var(--pine); }
 img { max-width: 100%; height: auto; }
