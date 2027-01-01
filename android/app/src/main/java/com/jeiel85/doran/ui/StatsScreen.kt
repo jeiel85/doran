@@ -2,6 +2,7 @@ package com.jeiel85.doran.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -33,8 +34,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jeiel85.doran.R
 import com.jeiel85.doran.core.Fmt
@@ -74,8 +77,13 @@ fun StatsScreen(nav: Nav) {
     val top = Stats.topMerchants(entries)
 
     val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= WIDE
-    LazyColumn(Modifier.fillMaxSize().skyWash(), contentPadding = PaddingValues(start = pageSide(20.dp, 920.dp), end = pageSide(20.dp, 920.dp), bottom = navBarBottom(120.dp))) {
+    LazyColumn(Modifier.fillMaxSize().skyWash(), contentPadding = PaddingValues(start = pageSide(20.dp, 920.dp), end = pageSide(20.dp, 920.dp), bottom = navBarBottom(DOCK + MIST))) {
         item {
+            val tools: @Composable () -> Unit = {
+                androidx.compose.material3.TextButton(onClick = { nav.go(Route.YearReport(p.label.year)) }) { Text("연간", color = P.c.pine) }
+                Segmented(listOf("지출", "수입"), mode) { mode = it }
+            }
+            val roomy = skyColumns() == 3 // 작은 폰에서 큰 글꼴이면 단추를 다음 줄로 내립니다.
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { offset++ }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "이전", tint = P.c.ink) }
                 Text(Fmt.month(p.label), style = MaterialTheme.typography.titleLarge, color = P.c.ink)
@@ -83,23 +91,24 @@ fun StatsScreen(nav: Nav) {
                     Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "다음", tint = if (offset > 0) P.c.ink else P.c.line)
                 }
                 Spacer(Modifier.weight(1f))
-                androidx.compose.material3.TextButton(onClick = { nav.go(Route.YearReport(p.label.year)) }) { Text("연간", color = P.c.pine) }
-                Segmented(listOf("지출", "수입"), mode) { mode = it }
+                if (roomy) tools()
             }
+            if (!roomy) Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) { tools() }
         }
         item {
             SoftCard {
                 val rings: @Composable (Modifier) -> Unit = { m ->
                     Box(m.height(280.dp), contentAlignment = Alignment.Center) {
                         TreeRings(cats.take(chartColors.size).mapIndexed { i, (_, v) -> chartColors[i] to v }, Modifier.size(272.dp)) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            // 나이테 안쪽 지름(152dp)에 맞춰 줄입니다. 금액이 색 위로 넘어가지 않게.
+                            Column(Modifier.width(136.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(if (kind == Kind.EXPENSE) "쓴 돈" else "번 돈", style = MaterialTheme.typography.bodySmall, color = P.c.inkSoft)
-                                Text(Fmt.won(total), style = MaterialTheme.typography.titleLarge.merge(Money), color = P.c.ink)
+                                FitText(Fmt.won(total), MaterialTheme.typography.titleLarge.merge(Money), P.c.ink, textAlign = TextAlign.Center)
                                 if (prevTotal > 0) {
                                     val diff = total - prevTotal
-                                    Text((if (diff >= 0) "지난달보다 +" else "지난달보다 -") + Fmt.compact(kotlin.math.abs(diff)),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if ((diff > 0) == (kind == Kind.EXPENSE)) P.c.expense else P.c.pine)
+                                    FitText((if (diff >= 0) "지난달보다 +" else "지난달보다 -") + Fmt.compact(kotlin.math.abs(diff)),
+                                        MaterialTheme.typography.bodySmall,
+                                        if ((diff > 0) == (kind == Kind.EXPENSE)) P.c.expense else P.c.pine, minSize = 10.sp, textAlign = TextAlign.Center)
                                 }
                             }
                         }

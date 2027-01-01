@@ -333,6 +333,7 @@ private fun MainTabs(nav: Nav) {
                 Tab.ASSETS -> AssetsScreen(nav)
             }
         }
+        DockMist(Modifier.align(Alignment.BottomCenter))
         BottomBar(nav, Modifier.align(Alignment.BottomCenter))
     }
 }

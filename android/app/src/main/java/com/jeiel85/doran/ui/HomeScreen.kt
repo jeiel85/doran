@@ -5,10 +5,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +20,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -73,8 +77,8 @@ import com.jeiel85.doran.ui.scene.SceneBird
 import com.jeiel85.doran.ui.scene.SceneModel
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
+import androidx.compose.ui.unit.Dp
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(nav: Nav) {
     val s by Hub.ledger.state.collectAsStateWithLifecycle()
@@ -135,8 +139,8 @@ fun HomeScreen(nav: Nav) {
     }
     val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= WIDE
     // 하늘: 이름·찾기·설정, 큰 금액, 달과 가지, 그 아래 숫자 몇 개. 좁은 화면에서는 목록의 첫 칸이고 넓은 화면에서는 왼쪽에 늘 떠 있습니다.
-    val sky: @Composable (Modifier) -> Unit = { m ->
-        Column(m.background(skyBrush()).statusBarsPadding()) {
+    val sky: @Composable (Modifier, Dp) -> Unit = { m, fold ->
+        SkyColumn(fold, m.background(skyBrush()).statusBarsPadding()) {
             HomeTop(s, p, nav)
             if (allowanceFirst && me != null) {
                 val ap = remember(s.version, today, me.id) { Stats.allowancePeriod(s, me.id, today) }
@@ -382,32 +386,28 @@ fun HomeScreen(nav: Nav) {
 
         item { Spacer(Modifier.height(18.dp)); SyncLine(sync, id.inHousehold) { Hub.requestSync() } }
     }
-    PullToRefreshBox(isRefreshing = sync.running, onRefresh = { refreshScope.launch { Hub.sync.sync() } }, modifier = Modifier.fillMaxSize()) {
+    PullToSync(Modifier.fillMaxSize()) { BoxWithConstraints {
+        // 처음 열었을 때 막대와 안개에 걸리지 않는 아래 끝(상태 표시줄 밑에서부터).
+        val fold = maxHeight - WindowInsets.statusBars.asPaddingValues().calculateTopPadding() - navBarBottom(DOCK + MIST * 0.8f)
         if (wide) Row(Modifier.fillMaxSize()) {
             androidx.compose.runtime.DisposableEffect(Unit) { TopStrip.open = true; onDispose { TopStrip.open = false } }
-            Box(Modifier.weight(1.08f).fillMaxHeight().background(skyBrush())) { sky(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = navBarBottom(96.dp))) }
-            LazyColumn(Modifier.weight(1f).fillMaxHeight().statusBarsPadding(), contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 12.dp, bottom = navBarBottom(120.dp)), content = body)
+            Box(Modifier.weight(1.08f).fillMaxHeight().background(skyBrush())) { sky(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = navBarBottom(DOCK + MIST)), fold) }
+            LazyColumn(Modifier.weight(1f).fillMaxHeight().statusBarsPadding(), contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 12.dp, bottom = navBarBottom(DOCK + MIST)), content = body)
         } else {
             val list = androidx.compose.foundation.lazy.rememberLazyListState()
             // 하늘이 상태 표시줄 밑까지 이어지게, 맨 위에 있는 동안은 띠를 걷습니다.
             val onSky by remember { androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < 24 } }
             androidx.compose.runtime.DisposableEffect(onSky) { TopStrip.open = onSky; onDispose { TopStrip.open = false } }
-            LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = navBarBottom(120.dp))) {
-                item(key = "sky") { sky(Modifier.bleed(20.dp).fillMaxWidth()) }
+            LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = navBarBottom(DOCK + MIST))) {
+                item(key = "sky") { sky(Modifier.bleed(20.dp).fillMaxWidth(), fold) }
                 body()
             }
         }
-    }
+    } }
 }
 
 /** 이 너비(dp)부터 홈을 두 칸(왼쪽 하늘, 오른쪽 목록)으로 나눕니다. */
 const val WIDE = 840
-
-/** 두 칸으로 나뉜 넓은 화면에서는 장면이 아래 막대에 가리지 않는 높이까지만 커집니다. 폰에서는 폭에 맞춥니다. */
-@Composable
-private fun sceneRoom(): Modifier = androidx.compose.ui.platform.LocalConfiguration.current.let { c ->
-    if (c.screenWidthDp < WIDE) Modifier else Modifier.heightIn(max = (c.screenHeightDp - 330).coerceAtLeast(260).dp)
-}
 
 /** 상태 표시줄 자리의 바탕색 띠. 하늘이 맨 위까지 이어지는 화면은 띠를 걷습니다. */
 object TopStrip { var open by mutableStateOf(false) }
@@ -469,38 +469,35 @@ private fun FamilySky(
         note = { i -> dayNote(p.start.plusDays(i.toLong()), today, byDay, entries.count { !it.allowanceSummary && it.counted && Fmt.date(it.txn.at) == p.start.plusDays(i.toLong()) },
             ahead.filter { it.second == p.start.plusDays(i.toLong()) }.map { it.first.name to it.first.amount }) },
         onOpen = { i -> nav.ledger.calendar = true; nav.ledger.show(p.start.plusDays(i.toLong())); nav.tab = Tab.LEDGER },
-        modifier = sceneRoom(),
+        modifier = Modifier.skyScene(),
         fallback = { if (budget > 0) Box(Modifier.padding(horizontal = 24.dp, vertical = 16.dp)) { BudgetGauge(b, P.c.butter) } },
     )
-    Column(Modifier.padding(horizontal = 24.dp)) {
-        // 새마다 그 사람이 쓴 돈. 혼자 쓰는 장부에서는 위의 금액과 같아 적지 않습니다.
-        val sums = byMember.toMap()
-        val people = flock.map { Triple(it.name, memberColor(it.color), sums[it.id] ?: 0L) } +
-            listOfNotNull(sums[Stats.FAMILY]?.takeIf { it > 0 }?.let { Triple("가족 카드", memberColor(5), it) }, sums[null]?.takeIf { it > 0 }?.let { Triple("공동", memberColor(5), it) })
-        if (people.size > 1) {
-            Column(Modifier.fillMaxWidth().clip(leaf(18.dp)).clickable(onClickLabel = "가족 보기") { nav.go(Route.Family) }.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                people.chunked(3).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        row.forEach { (name, color, v) ->
-                            Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(Modifier.size(9.dp).clip(CircleShape).background(color))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(name, style = MaterialTheme.typography.bodySmall, color = P.c.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                FitText(Fmt.won(v), MaterialTheme.typography.titleMedium.merge(Money), P.c.ink)
-                            }
-                        }
-                        if (row.size < 3 && people.size > 3) repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+    val side = Modifier.padding(horizontal = 24.dp)
+    // 새마다 그 사람이 쓴 돈. 혼자 쓰는 장부에서는 위의 금액과 같아 적지 않습니다.
+    val sums = byMember.toMap()
+    val people = flock.map { Triple(it.name, memberColor(it.color), sums[it.id] ?: 0L) } +
+        listOfNotNull(sums[Stats.FAMILY]?.takeIf { it > 0 }?.let { Triple("가족 카드", memberColor(5), it) }, sums[null]?.takeIf { it > 0 }?.let { Triple("공동", memberColor(5), it) })
+    val columns = skyColumns()
+    val rows = if (people.size > 1) people.chunked(columns) else emptyList()
+    rows.forEachIndexed { i, row ->
+        Row(side.padding(bottom = if (i == rows.lastIndex) 16.dp else 0.dp).fillMaxWidth().clip(leaf(14.dp)).clickable(onClickLabel = "가족 보기") { nav.go(Route.Family) }.padding(vertical = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            row.forEach { (name, color, v) ->
+                Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(9.dp).clip(CircleShape).background(color))
+                        Spacer(Modifier.width(6.dp))
+                        Text(name, style = MaterialTheme.typography.bodySmall, color = P.c.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
+                    FitText(Fmt.won(v), MaterialTheme.typography.titleMedium.merge(Money), P.c.ink)
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            if (i > 0) repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
         }
-        if (budget > 0) { MoonShares(b.free, reserved, spent); Spacer(Modifier.height(20.dp)) }
-        Facts(facts(budget, spent, income, b, lastSame, pace, p, today, daysLeft))
-        weekLine(b, daysLeft, pace, budget)?.let { Spacer(Modifier.height(14.dp)); Text(it, style = MaterialTheme.typography.bodyMedium, color = P.c.inkSoft) }
     }
+    if (budget > 0) MoonShares(b.free, reserved, spent, side)
+    Facts(facts(budget, spent, income, b, lastSame, pace, p, today, daysLeft), side)
+    weekLine(b, daysLeft, pace, budget)?.let { Text(it, side.padding(top = 14.dp), style = MaterialTheme.typography.bodyMedium, color = P.c.inkSoft) }
 }
 
 /** 이번 달 페이스(D-35)와 수입·지난달 견줌. 하루 권장은 달의 밝은 몫(고정지출을 뺀 남은 예산)을 남은 날로 나눈 값입니다. */
@@ -619,6 +616,15 @@ fun CardTile(c: com.jeiel85.doran.logic.CardStatus, owner: com.jeiel85.doran.mod
     }
 }
 
+/** 당겨서 동기화. 동그라미는 손으로 당겼을 때만 띄웁니다. 저절로 도는 동기화에도 띄우면 금액과 날짜를 가립니다(진행은 [SyncLine]에 나옵니다). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PullToSync(modifier: Modifier, content: @Composable () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var pulled by remember { mutableStateOf(false) }
+    PullToRefreshBox(pulled, { pulled = true; scope.launch { try { Hub.sync.sync() } finally { pulled = false } } }, modifier) { content() }
+}
+
 @Composable
 fun SyncLine(sync: com.jeiel85.doran.sync.SyncStatus, inHousehold: Boolean, onRetry: () -> Unit) {
     if (!inHousehold) return
@@ -645,7 +651,7 @@ private fun SenderHome(nav: Nav) {
     val context = LocalContext.current
     val tick = rememberResumeTick()
     val captureOn = remember(tick) { CaptureService.isEnabled(context) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = pageSide(20.dp), end = pageSide(20.dp), bottom = navBarBottom(120.dp))) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = pageSide(20.dp), end = pageSide(20.dp), bottom = navBarBottom(DOCK + MIST))) {
         item {
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 8.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("둥지 · 보내기", style = MaterialTheme.typography.headlineSmall, color = P.c.ink, modifier = Modifier.weight(1f))
@@ -714,13 +720,11 @@ private fun AllowanceSky(s: com.jeiel85.doran.data.LedgerState, me: com.jeiel85.
         summary = "내 용돈 그림. 남은 용돈 ${Fmt.won(left)}, 다음 용돈까지 ${daysLeft}일.",
         note = { i -> ap.start.plusDays(i.toLong()).let { d -> dayNote(d, today, byDay, txns.count { Fmt.date(it.at) == d }, emptyList()) } },
         onOpen = { nav.go(Route.Allowance) },
-        modifier = sceneRoom(),
+        modifier = Modifier.skyScene(),
         fallback = { Box(Modifier.padding(horizontal = 24.dp, vertical = 16.dp)) { Progress(spent.toFloat() / me.allowance.coerceAtLeast(1), P.c.butter) } })
-    Column(Modifier.padding(horizontal = 24.dp)) {
-        Facts(listOf(
-            Fact("월 용돈", Fmt.won(me.allowance), "${ap.start.monthValue}.${ap.start.dayOfMonth} ~ ${last.monthValue}.${last.dayOfMonth}"),
-            Fact("쓴 돈", Fmt.won(spent), "가족에게는 월 합계만 보여요"),
-            Fact("다음 용돈", "${ap.end.monthValue}월 ${ap.end.dayOfMonth}일", "${dow}요일"),
-        ))
-    }
+    Facts(listOf(
+        Fact("월 용돈", Fmt.won(me.allowance), "${ap.start.monthValue}.${ap.start.dayOfMonth} ~ ${last.monthValue}.${last.dayOfMonth}"),
+        Fact("쓴 돈", Fmt.won(spent), "가족에게는 월 합계만 보여요"),
+        Fact("다음 용돈", "${ap.end.monthValue}월 ${ap.end.dayOfMonth}일", "${dow}요일"),
+    ), Modifier.padding(horizontal = 24.dp))
 }

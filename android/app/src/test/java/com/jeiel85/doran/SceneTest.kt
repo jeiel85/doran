@@ -1,6 +1,7 @@
 package com.jeiel85.doran
 
 import com.jeiel85.doran.logic.Period
+import com.jeiel85.doran.ui.SkyFold
 import com.jeiel85.doran.ui.scene.SceneBird
 import com.jeiel85.doran.ui.scene.SceneDay
 import com.jeiel85.doran.ui.scene.SceneGeo
@@ -82,5 +83,20 @@ class SceneTest {
         assertEquals(0f, SceneGeo.lift(100_000, 1_000_000), 0.001f)
         assertEquals(54f, SceneGeo.lift(1_000_000, 1_000_000), 0.001f)
         assertEquals(0f, SceneGeo.lift(0, 0), 0.001f)
+    }
+
+    /** 처음 열었을 때 막대에 걸치는 줄은 통째로 내려가고, 그 앞 줄이 막대 바로 위에 온전히 놓입니다. */
+    @Test
+    fun aRowThatWouldCrossTheDockMovesBelowIt() {
+        // 머리 50 · 금액 110 · 장면 350 · 사람 50 · 몫 60 · 사실 70, 접히는 곳 600
+        val h = listOf(50, 110, 350, 50, 60, 70)
+        val y = SkyFold.tops(h, scene = 2, fold = 600)
+        assertEquals(listOf(0, 50, 180, 550, 600, 660), y)
+        h.indices.forEach { i -> if (i > 2) assertTrue("$i", y[i] >= 600 || y[i] + h[i] <= 600) }
+        // 걸치는 줄이 없으면 그대로
+        assertEquals(listOf(0, 50, 160, 510, 560, 620), SkyFold.tops(h, 2, 560))
+        assertEquals(listOf(0, 50, 160, 510, 560, 620), SkyFold.tops(h, 2, 2_000))
+        // 장면까지만 들어가는 작은 화면
+        assertEquals(listOf(0, 50, 165, 520, 570, 630), SkyFold.tops(h, 2, 520))
     }
 }

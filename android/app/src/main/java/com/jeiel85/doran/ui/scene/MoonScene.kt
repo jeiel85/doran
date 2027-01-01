@@ -47,6 +47,8 @@ class SceneArt(
             cache[id]?.get()?.let { return it }
             val o = BitmapFactory.Options().apply { inScaled = false }
             val b = BitmapFactory.decodeResource(c.resources, id, o) ?: throw IllegalStateException("그림을 읽지 못했어요: $id")
+            // 위젯처럼 비트맵에 그릴 때, 표시 배율이 바뀐 뒤에도 그림끼리 크기가 어긋나지 않게 합니다.
+            b.density = Bitmap.DENSITY_NONE
             cache[id] = SoftReference(b)
             return b
         }

@@ -3,6 +3,7 @@ package com.jeiel85.doran.ui
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
@@ -29,14 +31,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -62,6 +67,26 @@ object TabIcons {
         "M12 3.400a8.600 8.600 0 1 1 0 17.200 8.600 8.600 0 0 1 0-17.200z", "M12 7a5 5 0 1 1 0 10 5 5 0 0 1 0-10z", "M12 10.400a1.600 1.600 0 1 1 0 3.200 1.600 1.600 0 0 1 0-3.200z", "M15.600 8.500l2.500-2.500")
     val Acorn = icon("acorn", "M5.200 10.400c0-3 3-4.800 6.800-4.800s6.800 1.800 6.800 4.800z",
         "M5.200 10.400c0-3 3-4.800 6.800-4.800s6.800 1.800 6.800 4.800z", "M6.500 10.600c.3 4.600 2.300 7.900 5.500 9.900 3.200-2 5.200-5.300 5.500-9.900", "M12 5.400c0-1 .4-1.800 1.300-2.400")
+}
+
+/** 떠 있는 막대와 알이 차지하는 높이(내비게이션 바 위부터). 알이 막대보다 높이 솟아 그 끝까지 셉니다. */
+val DOCK = 104.dp
+/** 막대 위에서 내용이 안개로 사라지는 구간. */
+val MIST = 34.dp
+
+/**
+ * 막대와 알 뒤를 바탕색으로 덮습니다. 스크롤을 어디서 멈춰도 금액이 막대나 알에 반쯤 걸쳐 보이지 않고, 그 위에서 옅어지며 사라집니다.
+ * 덮인 자리에 있는 줄은 보이지 않으므로 눌리지도 않게 합니다.
+ */
+@Composable
+fun DockMist(modifier: Modifier) {
+    val bg = P.c.bg
+    Box(modifier.fillMaxWidth().height(navBarBottom(DOCK + MIST)).drawBehind {
+        val end = MIST.toPx() / size.height
+        drawRect(Brush.verticalGradient(0f to bg.copy(alpha = 0f), end * 0.4f to bg.copy(alpha = 0.5f), end * 0.72f to bg, 1f to bg))
+    }, contentAlignment = Alignment.BottomCenter) {
+        Box(Modifier.fillMaxWidth().height(navBarBottom(DOCK)).pointerInput(Unit) { detectTapGestures { } })
+    }
 }
 
 /** 떠 있는 하단 막대: 탭 네 개 사이 가운데에 금빛 알이 든 둥지. 알을 누르면 새 내역을 씁니다. */

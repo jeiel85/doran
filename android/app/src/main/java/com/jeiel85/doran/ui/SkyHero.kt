@@ -43,7 +43,10 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -51,6 +54,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -169,7 +173,7 @@ fun SceneView(
                 val k = (SceneGeo.R - 56) / SceneGeo.R
                 val lx = x0 + (SceneGeo.CX + (tx - SceneGeo.CX) * k) * s
                 val ly = y0 + (SceneGeo.CY + (ty - SceneGeo.CY) * k) * s
-                Text("오늘", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold), color = P.c.ink, textAlign = TextAlign.Center,
+                Text("오늘", style = MaterialTheme.typography.labelMedium.let { it.copy(fontWeight = FontWeight.ExtraBold, fontSize = it.fontSize * minOf(1f, 1.3f / density.fontScale)) }, color = P.c.ink, textAlign = TextAlign.Center,
                     modifier = Modifier.offset(with(density) { lx.toDp() } - 24.dp, with(density) { ly.toDp() } - 9.dp).width(48.dp))
             }
             if (note != null && pick in 0 until n) {
@@ -189,7 +193,41 @@ fun SceneView(
     }
 }
 
-/** 달의 세 몫을 읽는 법: 밝은 쪽·흐린 쪽·어두운 쪽이 각각 얼마인지. */
+/** 하늘에 놓인 마디들의 자리. 처음 열었을 때 [fold](막대 위)에 걸치는 마디가 있으면 통째로 아래로 내립니다. */
+object SkyFold {
+    /**
+     * [heights]를 위에서 아래로 쌓은 윗자리들. 장면([scene]번째) 뒤에서 [fold]에 걸치는 첫 마디를 [fold]까지 내리고,
+     * 생긴 틈은 장면 위아래로 나눕니다. 그래서 첫 화면의 마지막 줄은 막대 바로 위에 온전히 놓입니다.
+     */
+    fun tops(heights: List<Int>, scene: Int, fold: Int): List<Int> {
+        val y = heights.runningFold(0) { a, h -> a + h }
+        val cut = heights.indices.firstOrNull { it > scene && y[it] < fold && y[it + 1] > fold } ?: return y.dropLast(1)
+        val room = fold - y[cut]
+        return heights.indices.map { y[it] + if (it < scene) 0 else if (it == scene) room / 2 else room }
+    }
+}
+
+private const val SCENE = "scene"
+/** [SkyColumn] 안에서 장면 자리를 나타냅니다. */
+fun Modifier.skyScene(): Modifier = layoutId(SCENE)
+
+/** 하늘의 마디를 위에서 아래로 놓습니다. 장면은 [fold]를 넘지 않는 높이까지만 커지고, 그 뒤의 줄은 [fold]에 걸치지 않습니다([SkyFold]). */
+@Composable
+fun SkyColumn(fold: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Layout(content, modifier) { list, c ->
+        val at = fold.roundToPx()
+        val scene = list.indexOfFirst { it.layoutId == SCENE }
+        var y = 0
+        val placed = list.mapIndexed { i, m ->
+            val max = if (i == scene) (at - y).coerceAtLeast(220.dp.roundToPx()) else Constraints.Infinity
+            m.measure(Constraints(maxWidth = c.maxWidth, maxHeight = max)).also { y += it.height }
+        }
+        val tops = SkyFold.tops(placed.map { it.height }, scene, at)
+        layout(c.maxWidth, if (placed.isEmpty()) 0 else tops.last() + placed.last().height) { placed.forEachIndexed { i, p -> p.placeRelative(0, tops[i]) } }
+    }
+}
+
+/** 달의 세 몫을 읽는 법: 밝은 쪽·흐린 쪽·어두운 쪽이 각각 얼마인지. 줄마다 따로 내놓습니다([SkyColumn]). */
 @Composable
 fun MoonShares(free: Long, reserved: Long, spent: Long, modifier: Modifier = Modifier) {
     val c = P.c
@@ -199,9 +237,10 @@ fun MoonShares(free: Long, reserved: Long, spent: Long, modifier: Modifier = Mod
         if (reserved > 0) add(Triple(if (c.dark) Color(0xFF6D8F92) else Color(0xFFC3CDB8), "나갈 고정지출", reserved))
         add(Triple(if (c.dark) Color(0xFF0C2F36) else Color(0xFF86B3B4), "쓴 돈", spent))
     }
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        rows.forEach { (color, label, v) ->
-            Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
+    val lines = rows.chunked(skyColumns())
+    lines.forEachIndexed { i, line ->
+        Row(modifier.fillMaxWidth().padding(bottom = if (i == lines.lastIndex) 20.dp else 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            line.forEach { (color, label, v) -> Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Canvas(Modifier.size(11.dp)) {
                         drawCircle(color)
@@ -211,29 +250,33 @@ fun MoonShares(free: Long, reserved: Long, spent: Long, modifier: Modifier = Mod
                     FitText(label, MaterialTheme.typography.bodySmall, c.inkSoft, minSize = 9.5.sp)
                 }
                 FitText(Fmt.won(v), MaterialTheme.typography.titleMedium.merge(Money), c.ink, minSize = 11.sp)
-            }
+            } }
+            if (i > 0) repeat(lines[0].size - line.size) { Spacer(Modifier.weight(1f)) }
         }
     }
 }
+
+/** 하늘의 짧은 금액을 한 줄에 몇 칸 놓을지. 좁은 화면에서 큰 글꼴을 쓰면 두 칸으로 나눠 금액을 크게 둡니다. */
+@Composable
+fun skyColumns(): Int = LocalConfiguration.current.let { if (it.screenWidthDp / it.fontScale < 230f) 2 else 3 }
 
 /** 사실 한 칸: 작은 이름, 큰 값, 덧붙임. 판 없이 바탕 위에 바로 놓습니다. */
 @Immutable
 data class Fact(val label: String, val value: String, val sub: String? = null, val color: Color? = null)
 
+/** 사실을 두 칸씩 놓습니다. 줄마다 따로 내놓아 [SkyColumn]이 줄 사이에서 접을 수 있습니다. */
 @Composable
 fun Facts(facts: List<Fact>, modifier: Modifier = Modifier, columns: Int = 2) {
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        facts.chunked(columns).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                row.forEach { f ->
-                    Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
-                        Text(f.label, style = MaterialTheme.typography.bodySmall, color = P.c.inkSoft)
-                        FitText(f.value, MaterialTheme.typography.titleLarge.merge(Money), f.color ?: P.c.ink, minSize = 13.sp)
-                        if (f.sub != null) Text(f.sub, style = MaterialTheme.typography.bodySmall, color = P.c.inkSoft)
-                    }
+    facts.chunked(columns).forEachIndexed { i, row ->
+        Row(modifier.fillMaxWidth().padding(top = if (i == 0) 0.dp else 18.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            row.forEach { f ->
+                Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
+                    Text(f.label, style = MaterialTheme.typography.bodySmall, color = P.c.inkSoft)
+                    FitText(f.value, MaterialTheme.typography.titleLarge.merge(Money), f.color ?: P.c.ink, minSize = 13.sp)
+                    if (f.sub != null) Text(f.sub, style = MaterialTheme.typography.bodySmall, color = P.c.inkSoft)
                 }
-                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
             }
+            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
 }

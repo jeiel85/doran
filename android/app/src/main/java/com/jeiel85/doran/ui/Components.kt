@@ -165,8 +165,9 @@ fun MemberAvatar(member: Member?, size: Dp = 28.dp, ring: Boolean = false) {
         contentAlignment = Alignment.Center,
     ) {
         // 어두운 바탕에서는 글자를 밝혀 이름이 읽히게 합니다.
+        val letter = with(LocalDensity.current) { (size * 0.42f).toSp() } // 동그라미에 맞춘 크기라 글꼴 배율을 따르지 않습니다.
         Text(member?.name?.take(1) ?: "?", color = if (P.c.dark) androidx.compose.ui.graphics.lerp(color, Color.White, 0.45f) else color, fontWeight = FontWeight.ExtraBold,
-            fontSize = (size.value * 0.42f).sp)
+            fontSize = letter, lineHeight = letter * 1.3f)
     }
 }
 
@@ -198,9 +199,11 @@ fun FitText(
     textAlign: TextAlign? = null,
 ) {
     val measurer = rememberTextMeasurer()
+    // 큰 글꼴을 쓰는 폰에서 아래 한도까지 같이 커지면 금액 끝이 잘립니다. 한도는 보통 글꼴일 때의 크기로 둡니다.
+    val least = minSize.value / LocalDensity.current.fontScale.coerceAtLeast(1f)
     BoxWithConstraints(modifier) {
         val maxW = constraints.maxWidth
-        val fitted = remember(text, style, maxW, minSize) {
+        val fitted = remember(text, style, maxW, least) {
             val base = style.fontSize
             if (text.isEmpty() || maxW == Constraints.Infinity || !base.isSp || !minSize.isSp) style
             else {
@@ -208,7 +211,7 @@ fun FitText(
                     fontSize = size.sp,
                     lineHeight = if (style.lineHeight.isSp) (style.lineHeight.value * size / base.value).sp else style.lineHeight,
                 )
-                val size = Fit.size(base.value, minSize.value, maxW) { sz -> measurer.measure(text, at(sz), maxLines = 1, softWrap = false).size.width }
+                val size = Fit.size(base.value, least, maxW) { sz -> measurer.measure(text, at(sz), maxLines = 1, softWrap = false).size.width }
                 if (size == base.value) style else at(size)
             }
         }
