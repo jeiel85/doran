@@ -1,7 +1,7 @@
 # Google Play 스토어 등록정보 (ko-KR, 기본)
 
 그림: `design/play/icon-512.png`, `design/play/feature-1024x500.png`, `design/play/screenshots/*.png` (`python design/make_play.py`). 아이콘과 그래픽 이미지는 AI로 만든 그림이라 콘솔에서 AI 생성 라벨을 켭니다.
-1.0.0을 내는 날 콘솔에서 바꿉니다(아직 바꾸지 않았음).
+2027-01-01에 이 글과 그림으로 바꿔 검토에 냈습니다(1.0.0 비공개 테스트와 함께). 스크린샷은 JPEG(품질 95)로 바꾼 사본을 올렸습니다.
 
 ## 앱 이름 (30자)
 
