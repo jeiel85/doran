@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Photo
@@ -63,7 +62,7 @@ fun TxnRow(e: Entry, s: LedgerState, isNew: Boolean, showDate: Boolean = false, 
         bits + listOfNotNull(status, if (t.private) "나만 보는 용돈" else null, if (t.receiptIds.isNotEmpty()) "영수증 있음" else null,
             if (isNew) "새 내역" else null))
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+        Modifier.fillMaxWidth().clip(leaf(18.dp))
             .then(if (onClick != null) Modifier.clickable(onClickLabel = "자세히 보기", onClick = onClick) else Modifier)
             .clearAndSetSemantics { contentDescription = spoken }
             .padding(horizontal = 6.dp, vertical = 10.dp),
@@ -87,7 +86,7 @@ fun TxnRow(e: Entry, s: LedgerState, isNew: Boolean, showDate: Boolean = false, 
                 if (isNew) {
                     Spacer(Modifier.width(6.dp))
                     Text("NEW", style = MaterialTheme.typography.labelMedium, color = P.c.apricot,
-                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(P.c.apricotSoft).padding(horizontal = 5.dp, vertical = 1.dp))
+                        modifier = Modifier.clip(leaf(6.dp)).background(P.c.apricotSoft).padding(horizontal = 5.dp, vertical = 1.dp))
                 }
                 if (t.private) { Spacer(Modifier.width(4.dp)); Icon(Icons.Rounded.Lock, "용돈", tint = P.c.inkFaint, modifier = Modifier.size(14.dp)) }
                 if (t.receiptIds.isNotEmpty()) { Spacer(Modifier.width(4.dp)); Icon(Icons.Rounded.Photo, "영수증", tint = P.c.inkFaint, modifier = Modifier.size(14.dp)) }

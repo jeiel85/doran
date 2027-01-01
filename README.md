@@ -7,18 +7,33 @@
 **카드 알림이 오면 바로 장부에, 가족 모두의 폰에.**<br>
 부부가 같은 장부를 실시간으로 쓰고, 부모님 카드 알림도 사람별로 받아 합계에 더하는 가족용 Android 가계부.
 
-![Android 10+](https://img.shields.io/badge/Android-10%2B-2E7A62)
-![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-1F2235)
-![E2E](https://img.shields.io/badge/종단%20암호화-AES--256--GCM-FF9F5A)
-[![GitHub APK](https://img.shields.io/github/v/release/jeiel85/doran?label=GitHub%20APK&color=2E7A62)](https://github.com/jeiel85/doran/releases/latest)
+![Android 10+](https://img.shields.io/badge/Android-10%2B-0E6664)
+![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-0D3033)
+![E2E](https://img.shields.io/badge/종단%20암호화-AES--256--GCM-C02A44)
+[![GitHub APK](https://img.shields.io/github/v/release/jeiel85/doran?label=GitHub%20APK&color=0E6664)](https://github.com/jeiel85/doran/releases/latest)
 
 [소개 페이지](https://jeiel85.github.io/doran/) · [Google Play(가족 테스트)](https://play.google.com/apps/internaltest/4700525127651558535) · [개인정보 처리 안내](https://jeiel85.github.io/doran/privacy/) · [변경 기록](CHANGELOG.md)
 
 </div>
 
+<picture><source srcset="docs/assets/art/scene-dark.webp" media="(prefers-color-scheme: dark)"><img src="docs/assets/art/scene-light.webp" width="460" alt="달을 감싼 동백 가지와 둥지의 새 두 마리" align="right"></picture>
+
+### 이번 달이 그림 한 장으로
+
+가지의 마디 하나가 하루예요. 왼쪽 아래 1일에서 시계 방향으로 말일까지 가요.
+
+- **꽃**은 쓴 돈. 많이 쓴 날일수록 커요. 안 쓴 날은 잎이에요.
+- **달**은 예산. 밝은 만큼 더 쓸 수 있고, 흐린 곳은 아직 나갈 고정지출이에요.
+- **금빛 열매**는 돈이 들어온 날에 달려요.
+- **새**는 식구. 오늘 내역이 있으면 부리를 벌려요.
+- **알**은 저축 목표. 모은 만큼 아래에서부터 금빛이 차요.
+- 꽃은 달마다 바뀌어요. 1월 동백, 2월 매화, 3월 개나리, 4월 벚꽃, 5월 라일락, 6월 산수국, 7월 무궁화, 8월 능소화, 9월 배롱나무, 10월 단풍, 11월 은행, 12월 호랑가시.
+
+<br clear="both">
+
 <table>
 <tr>
-<td align="center"><img src="docs/assets/screens/home.webp" width="200" alt="홈"><br><sub>홈 · 새로 들어온 내역</sub></td>
+<td align="center"><img src="docs/assets/screens/home.webp" width="200" alt="홈"><br><sub>홈 · 이번 달과 쓸 수 있는 돈</sub></td>
 <td align="center"><img src="docs/assets/screens/calendar.webp" width="200" alt="달력"><br><sub>달력 · 날짜별 합계</sub></td>
 <td align="center"><img src="docs/assets/screens/stats.webp" width="200" alt="통계"><br><sub>통계 · 카테고리·추이</sub></td>
 </tr>
@@ -38,14 +53,14 @@
 | 🖐️ **골라 보내기** | 금액이 적혀 있는데 형식을 몰라 기록하지 못한 결제 알림(지역 카드·간편결제 등)은 "최근 받은 알림"에 남아요. 골라서 확인·고쳐 보내고, **"앞으로도 자동으로 보내기"**를 켜면 같은 곳의 알림은 다음부터 저절로 보내요. |
 | 💳 **카드 총액** | 카드 알림의 **카드사 누적 이용액**을 그대로 보여 주고, 이번 달 사용액과 결제일 기준 결제 예정액(할부 나눔)도 계산해요. |
 | 👨‍👩‍👧 **가족 연결** | 배우자는 QR 한 번으로 같은 장부를 함께 써요. 부모님은 "보내기 전용"으로 연결해 카드 알림만 보내고, 우리 장부는 볼 수 없어요. 보낸 내역은 사람별로 보이고 합계에 더해져요. |
-| 📅 **한눈에** | 홈(이번 달·예산·가족별·카드·고정지출·목표), 달력, 통계(카테고리 도넛·6개월 추이·사람별·많이 쓴 곳), 자산(순자산·계좌·카드·대출). |
+| 📅 **한눈에** | 홈(이번 달·예산·가족별·카드·고정지출·목표), 달력, 통계(카테고리 나이테·6개월 추이·사람별·많이 쓴 곳), 자산(순자산·계좌·카드·대출). |
 | 🎯 **예산·고정지출·목표** | 월·카테고리 예산과 80%·100% 알림, 월세·구독 같은 고정지출과 월급 같은 고정수입 자동 기록(카드·은행 알림과 겹치면 한 건), 저축 목표 진행률. |
 | 🎚️ **공유 범위** | 사람마다 "함께 관리" 또는 "정한 결제만 보내기"(예: 남편은 현대카드만 가계부에, 나머지는 본인 용돈으로). 본인도 가족도 바꿀 수 있고, 바꾸면 서로에게 알림이 가요. |
 | 💳 **가족 카드** | 명의가 남편이어도 가족 구독료가 나가는 카드는 "가족 카드" — 사람별 지출에서 가족 공용으로 묶여요. 그 카드로 산 개인 물건은 한 번에 내 용돈으로 옮겨요. |
 | 🔒 **개인 용돈** | 용돈으로 표시한 내역은 내 폰에서만 열리고, 가족에게는 월 합계만(참고로) 보여요. 월 용돈을 정하면 가계부에는 매달 용돈이 한 번만 들어가요. |
 | 🧾 **영수증·엑셀·백업** | 영수증 사진 첨부, 엑셀(.xlsx) 내보내기, 비밀번호로 암호화한 백업 파일. |
 | 🔐 **잠금·보안** | 지문·폰 잠금으로 앱 잠금. 서버와 Google은 장부 내용을 볼 수 없어요(종단 암호화). 광고·분석 도구 없음. |
-| 🏠 **위젯** | 홈 화면에서 이번 달 지출·남은 예산·하루에 쓸 수 있는 돈. |
+| 🏠 **위젯** | 홈과 같은 달과 가지, 이번 달 지출·쓸 수 있는 돈·하루에 쓸 수 있는 돈. 크기에 따라 세 모양. |
 
 ## 설치
 
@@ -122,11 +137,12 @@ cd relay && npm install && npm test
   - 가짜 남편이 초대: `host`가 연결 링크를 찍으면 에뮬레이터에서 `adb shell am start -a android.intent.action.VIEW -d "<링크>"` → `push-hyundai`
   - 보내기 전용 가족: "보내 줄 가족 초대" 링크로 `push-sender "<링크>"`(링크 키로 가구 설정을 바꾸려는 op가 버려지는지도 확인). 가족 화면 "연결된 기기"에 "어머니 폰"으로 보이는지, "끊기" 뒤 `sender-again`이 중계에서 거절되는지 확인
   - 부모님 폰 쪽: `host-sender`(가짜 가구가 어머니 초대 링크 출력) → 에뮬레이터가 그 링크로 합류 → `adb emu sms send …` → `sender-pull`로 받은 내역 확인, `kick-senders` 뒤 다음 결제에 "더 보내지 않아요" 알림
-  - 스토어 화면용 예시 장부: `host` → 에뮬레이터 합류 → `demo` (로컬 중계에서만)
+  - 스토어 화면용 예시 장부: `host` → 에뮬레이터 합류 → `demo` (로컬 중계에서만, `DEMO_MONTH=2027-01`처럼 달을 고름). 그 가구에 PC 웹도 붙이려면 `invite`로 링크를 하나 더 냅니다
   - 가족 돈(D-28 C·D-32): `host-wife` → 에뮬레이터가 남편으로 합류 → `push-withdrawal <금액> [몇 분 전]`(가짜 아내의 가계부 통장 출금) → 에뮬레이터에 범위 밖 은행 입금 알림 → 그보다 적은 출금 알림. 입금이 "가족 돈", 출금이 "가족 돈에서 나감"인지 확인
   - **공유 범위를 바꾼 뒤에는 동기화가 끝난 것을 먼저 확인하고 알림을 보내세요**(홈을 당기거나 가족 화면의 마지막 동기화 시각). 바뀐 범위가 오기 전에 온 알림은 옛 범위로 기록됩니다(#74)
 - 실시간 알림(FCM)은 `android/app/google-services.json`과 중계의 `FCM_SERVICE_ACCOUNT` 비밀값이 있어야 켜집니다([design/FIREBASE_SETUP.md](design/FIREBASE_SETUP.md)). 없으면 15분마다·앱을 열 때·홈을 당길 때 동기화합니다.
-- 그림 리소스: `python design/make_art.py` (원본·프롬프트: [design/art/SOURCES.md](design/art/SOURCES.md)), 스토어 그림: `python design/make_play.py` → `design/play/`
+- 그림 리소스: `python design/make_art.py` (원본·프롬프트: [design/art/SOURCES.md](design/art/SOURCES.md)), 장면 그림: `python design/scene/bake.py`, 스토어 그림: `python design/make_play.py` → `design/play/`, 소개 페이지 그림: `python design/make_docs.py`
+- **시험판을 나란히 깔기**: `-Papp.suffix=.debug`를 주면 패키지가 `com.jeiel85.doran.debug`가 되어, 쓰고 있는 둥지를 덮지 않고 따로 깔립니다.
 
 ## PC 웹 (둥지 PC)
 
@@ -140,6 +156,7 @@ https://jeiel85.github.io/doran/app/ — 폰의 가족 → **PC에서 보기** �
 | `web/src/relay` | 중계 HTTP 호출(폰 `Relay.kt`와 같은 경로) |
 | `web/src/sync` | 봉투 저장(IndexedDB), 풀고 합치기(HLC 최신값), 고쳐서 올리기, 초대 링크로 합류 |
 | `web/src/ledger` | 모델·합계 계산(폰 `Stats.kt`에서 옮김)·편집 규칙·엑셀 — 화면과 무관한 순수 함수 |
+| `web/src/scene` | 이번 달 그림(폰 `ui/scene`과 같은 좌표·규칙)과 구운 그림 |
 | `web/src/ui` | 화면(연결·잠금·내역·달력·통계·예산·설정) |
 
 ```bash
@@ -147,7 +164,7 @@ cd web && npm install && npm test          # 웹 시험(실제 중계 코드에 
 cd web && npm run build                     # docs/app/ 다시 만들기 — 웹을 고치면 빌드본도 함께 커밋
 ```
 
-- 합계를 바꾸면 `web/test/fixtures/stats-parity.json`을 같이 읽는 폰 시험 `WebParityTest`와 웹 시험을 둘 다 통과시킵니다.
+- 합계를 바꾸면 `web/test/fixtures/stats-parity.json`을 같이 읽는 폰 시험 `WebParityTest`와 웹 시험을 둘 다 통과시킵니다. 나갈 고정지출은 `ahead-parity.json`과 `AheadParityTest`입니다.
 - 로컬에서 보기: 로컬 중계를 띄우고(`relay`에서 `wrangler dev --local --port 8787`) `DORAN_RELAY=http://127.0.0.1:8787 npx vite --host 127.0.0.1` → http://127.0.0.1:5173/doran/app/. 초대 링크는 `scripts/fake-peer.mjs host`로 만들 수 있어요. 빌드(`npm run build`)는 `DORAN_RELAY` 없이 해야 운영 중계를 가리킵니다.
 
 ## 배포

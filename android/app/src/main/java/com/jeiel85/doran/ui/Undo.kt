@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -54,7 +53,7 @@ fun UndoBar(modifier: Modifier = Modifier) {
     val p = Undo.pending ?: return
     LaunchedEffect(p) { delay(Undo.SHOW_MS); Undo.expire(p) }
     Row(
-        modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xF0222A26))
+        modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(leaf(16.dp)).background(Color(0xF20A3639))
             .semantics { liveRegion = LiveRegionMode.Polite }
             .padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,

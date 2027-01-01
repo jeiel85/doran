@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Add
@@ -339,17 +338,20 @@ fun GoalsScreen(nav: Nav) {
             Spacer(Modifier.height(12.dp))
             SoftCard(onClick = { nav.go(Route.GoalEdit(g.id)) }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    CatTile(g.icon, 48.dp, P.c.pineSoft)
+                    Box {
+                        com.jeiel85.doran.ui.scene.GoalEgg(saved.toFloat() / g.target.coerceAtLeast(1), 64.dp)
+                        Box(Modifier.align(Alignment.BottomEnd)) { CatTile(g.icon, 28.dp, P.c.surface2) }
+                    }
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text(g.name + if (g.done) " · 달성" else "", style = MaterialTheme.typography.titleMedium, color = P.c.ink)
                         Text(listOfNotNull("${Fmt.won(saved)} / ${Fmt.won(g.target)}", g.deadline?.let { "~${Fmt.date(it)}" }).joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall.merge(Money), color = P.c.inkSoft)
                     }
-                    Text("${(saved * 100 / g.target.coerceAtLeast(1))}%", style = MaterialTheme.typography.titleMedium, color = P.c.pine)
+                    Text("${(saved * 100 / g.target.coerceAtLeast(1))}%", style = MaterialTheme.typography.titleLarge.merge(Money), color = P.c.income)
                 }
                 Spacer(Modifier.height(12.dp))
-                Progress(saved.toFloat() / g.target.coerceAtLeast(1), P.c.pine)
+                Progress(saved.toFloat() / g.target.coerceAtLeast(1), P.c.butter)
             }
         }
     }
@@ -384,8 +386,8 @@ fun GoalEditScreen(gid: String?, nav: Nav) {
             Spacer(Modifier.height(8.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("savings", "travel", "car", "housing", "education", "childcare", "gift", "invest", "pets", "leisure").forEach { n ->
-                    Column(Modifier.clip(RoundedCornerShape(14.dp)).background(if (icon == n) P.c.pineSoft else P.c.surface)
-                        .border(if (icon == n) 2.dp else 1.dp, if (icon == n) P.c.pine else P.c.line, RoundedCornerShape(14.dp))
+                    Column(Modifier.clip(leaf(14.dp)).background(if (icon == n) P.c.pineSoft else P.c.surface)
+                        .border(if (icon == n) 2.dp else 1.dp, if (icon == n) P.c.pine else P.c.line, leaf(14.dp))
                         .clickable { icon = n }.padding(8.dp)) { ArtImage(n, 36.dp) }
                 }
             }
@@ -755,7 +757,7 @@ fun CategoriesScreen(nav: Nav) {
                     Spacer(Modifier.height(10.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Art.names.forEach { n ->
-                            Column(Modifier.clip(RoundedCornerShape(10.dp)).background(if (icon == n) P.c.pineSoft else P.c.surface).clickable { icon = n }.padding(4.dp)) {
+                            Column(Modifier.clip(leaf(10.dp)).background(if (icon == n) P.c.pineSoft else P.c.surface).clickable { icon = n }.padding(4.dp)) {
                                 ArtImage(n, 30.dp)
                             }
                         }

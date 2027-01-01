@@ -2,6 +2,7 @@
 # GitHub 채널 릴리스를 냅니다(포너디 scripts/release.sh와 같은 흐름). Play는 scripts/play-bundle.sh.
 #
 #   scripts/release.sh 0.1.0
+#   NO_INSTALL=1 scripts/release.sh 0.1.0   # 연결된 기기에는 깔지 않음(따로 깔거나 기기를 쓰는 중일 때)
 #
 # 그 버전으로 빌드 → 태그와 GitHub 릴리스(APK + SHA-256) → 연결된 폰 모두에 같은 APK 설치(로컬 배포)
 # → design/hardening-<버전>.md가 있으면 "Hardening candidates" 이슈 등록.
@@ -37,9 +38,13 @@ rm -f "$NOTES"
 echo "✓ released $TAG (sha256 $SHA)"
 
 # 로컬 배포: 이 집의 실제 폰들도 방금 낸 빌드로(에뮬레이터는 다른 프로젝트 것일 수 있어 건너뜀).
-for d in $(adb devices | awk 'NR>1 && $2=="device" && $1 !~ /^emulator-/ {print $1}'); do
-  adb -s "$d" install -r dist/doran.apk >/dev/null && echo "✓ installed on $d"
-done
+if [ "${NO_INSTALL:-0}" = 1 ]; then
+  echo "- NO_INSTALL=1: 연결된 기기 설치를 건너뜀"
+else
+  for d in $(adb devices | awk 'NR>1 && $2=="device" && $1 !~ /^emulator-/ {print $1}'); do
+    adb -s "$d" install -r dist/doran.apk >/dev/null && echo "✓ installed on $d"
+  done
+fi
 
 if [ -f "design/hardening-$VER.md" ]; then
   gh issue create --title "Hardening candidates: $TAG" --body-file "design/hardening-$VER.md" >/dev/null && echo "✓ hardening issue opened"

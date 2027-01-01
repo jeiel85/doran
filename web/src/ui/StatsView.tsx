@@ -6,6 +6,7 @@ import type { Kind } from "../ledger/model";
 import { type Entry, FAMILY, PC_SELF, byCategory, byMember, topMerchants, trend } from "../ledger/stats";
 import type { Ctx } from "./Main";
 import { CatIcon } from "./parts";
+import { Bird, Rings } from "./Scene";
 
 export function StatsView({ ctx, list, start }: { ctx: Ctx; list: Entry[]; start: number }) {
   const s = ctx.engine.state;
@@ -18,6 +19,8 @@ export function StatsView({ ctx, list, start }: { ctx: Ctx; list: Entry[]; start
   const months = useMemo(() => trend(s, PC_SELF, 6, todayDay(), start), [s, start]);
   const max = Math.max(1, ...months.map((m) => Math.max(m.expense, m.income)));
 
+  const ring = useMemo(() => cats.map(([, v], i): [string, number] => [`--c${i % 10}`, v]), [cats]);
+
   return (
     <section class="stats">
       <div class="card">
@@ -29,6 +32,8 @@ export function StatsView({ ctx, list, start }: { ctx: Ctx; list: Entry[]; start
           </div>
         </div>
         {cats.length === 0 ? <p class="muted">이 기간에 {kind === "e" ? "지출" : "수입"}이 없어요.</p> : (
+          <div class="with-rings">
+          <Rings values={ring} size={264}><span>{kind === "e" ? "쓴 돈" : "들어온 돈"}</span><b>{won(total)}</b></Rings>
           <ul class="bars">
             {cats.map(([id, v], i) => {
               const c = s.category(id);
@@ -44,6 +49,7 @@ export function StatsView({ ctx, list, start }: { ctx: Ctx; list: Entry[]; start
               );
             })}
           </ul>
+          </div>
         )}
       </div>
 
@@ -51,15 +57,15 @@ export function StatsView({ ctx, list, start }: { ctx: Ctx; list: Entry[]; start
         <div class="card">
           <h3>사람별 지출</h3>
           {people.length === 0 ? <p class="muted">지출이 없어요.</p> : (
-            <ul class="bars">
+            <ul class="bars people">
               {people.map(([id, v]) => {
                 const m = id === FAMILY ? null : s.member(id);
                 const name = id === FAMILY ? "가족 카드" : m?.name ?? "모름";
                 return (
                   <li key={id ?? "none"}>
-                    <span class={`dot ${m ? `m${m.color % 6}` : "fam"}`} />
+                    {m ? <Bird color={m.color} size={30} /> : <span class="dot fam" />}
                     <span class="bar-name">{name}</span>
-                    <span class="bar-track"><span class="bar-fill c0" style={{ width: `${peopleTotal ? (v / peopleTotal) * 100 : 0}%` }} /></span>
+                    <span class="bar-track"><span class={`bar-fill ${m ? `p${m.color % 6}` : "c0"}`} style={{ width: `${peopleTotal ? (v / peopleTotal) * 100 : 0}%` }} /></span>
                     <span class="bar-val">{won(v)}</span>
                   </li>
                 );

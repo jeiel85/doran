@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.Icon
@@ -72,7 +71,7 @@ fun AssetsScreen(nav: Nav) {
     val mineSum = mineAll.filter { !it.hidden }.sumOf { it.p.balance ?: 0L }
     val withMine = settings.assetsWithMine && mineAll.any { !it.hidden }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = navBarBottom(120.dp))) {
+    LazyColumn(Modifier.fillMaxSize().skyWash(), contentPadding = PaddingValues(start = pageSide(20.dp), end = pageSide(20.dp), bottom = navBarBottom(DOCK + MIST))) {
         item {
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 8.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("자산", style = MaterialTheme.typography.headlineSmall, color = P.c.ink, modifier = Modifier.weight(1f))
@@ -80,12 +79,12 @@ fun AssetsScreen(nav: Nav) {
             }
         }
         item {
-            HeroCard(listOf(Color(0xFF2B3A67), Color(0xFF1E2747)), com.jeiel85.doran.R.drawable.art_cat_bank,
+            HeroCard(com.jeiel85.doran.R.drawable.art_cat_bank,
                 if (withMine) "우리집 순자산 + 내 통장" else "우리집 순자산", Fmt.won(worth.net + if (withMine) mineSum else 0L)) {
                 Spacer(Modifier.height(16.dp))
                 HeroStats(listOfNotNull(
                     Stat("자산", Fmt.won(worth.assets)),
-                    Stat("갚을 돈", Fmt.won(-worth.debts), Color(0xFFFFB4A8)),
+                    Stat("갚을 돈", Fmt.won(-worth.debts), P.c.expense),
                     if (withMine) Stat("내 통장", Fmt.won(mineSum)) else null,
                 ))
             }

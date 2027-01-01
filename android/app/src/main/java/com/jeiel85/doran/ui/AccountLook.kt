@@ -14,7 +14,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
@@ -72,7 +71,7 @@ fun IconColorPicker(icon: String, color: Int, onIcon: (String) -> Unit, onColor:
             verticalAlignment = Alignment.CenterVertically) {
             ACCOUNT_ICONS.forEach { name ->
                 val on = name == icon
-                Box(Modifier.clip(RoundedCornerShape(16.dp)).border(2.dp, if (on) P.c.pine else Color.Transparent, RoundedCornerShape(16.dp))
+                Box(Modifier.clip(leaf(16.dp)).border(2.dp, if (on) P.c.pine else Color.Transparent, leaf(16.dp))
                     .selectable(selected = on, onClick = { onIcon(name) })) {
                     CatTile(name, 48.dp, if (on) accountTint(color) else P.c.surface2)
                 }

@@ -1,128 +1,105 @@
-"""Codex가 만든 원본(design/art/source)에서 앱 리소스를 만듭니다.
+#!/usr/bin/env python3
+"""원본(design/art/source-1.0, 마젠타 배경)에서 앱과 웹의 그림을 만듭니다. 홈 장면 조각은 design/scene/bake.py.
 
     python design/make_art.py          # 전부
-    python design/make_art.py icon     # 런처 아이콘만 (이름·아이콘을 바꿀 때)
+    python design/make_art.py icon     # 런처 아이콘만
 
-- 런처 아이콘: 적응형 아이콘 전경(108dp, 66dp 안전 원 안), README·웹용 전체 아이콘
-  (단색 테마 아이콘·알림 아이콘은 손으로 그린 벡터: res/drawable/ic_launcher_monochrome.xml, ic_stat_doran.xml)
-- 카테고리·자산 아이콘 32종: 4x4 시트 두 장을 칸마다 잘라 투명 여백을 맞춘 192px WebP
-- 일러스트 4장: 가로 960px WebP
+- 카테고리·자산 그림 32종: 4x4 시트 두 장을 칸마다 잘라 192px WebP(앱 drawable-nodpi, 웹 public/art)
+- 빈 화면·알림·가족 그림: 720px WebP
+- 런처 아이콘: 적응형 아이콘의 뒤(밤하늘과 달)와 앞(둥지 안의 금빛 알), 웹·소개 페이지용 전체 아이콘
 원본 출처와 프롬프트는 design/art/SOURCES.md.
 """
-import io
-import sys
+import io, sys
 from pathlib import Path
-from PIL import Image
-
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
 ROOT = Path(__file__).resolve().parent.parent
-SRC = ROOT / "design/art/source"
+sys.path.insert(0, str(ROOT / "design/scene"))
+from key import key      # noqa: E402
+from bake import resize  # noqa: E402
+SRC = ROOT / "design/art/source-1.0"
 RES = ROOT / "android/app/src/main/res"
 DOCS = ROOT / "docs/assets"
-
+WEB = ROOT / "web/public"
 SHEET_A = ["food", "cafe", "drinks", "household", "shopping", "beauty", "transit", "car",
            "housing", "telecom", "medical", "education", "childcare", "pets", "leisure", "travel"]
 SHEET_B = ["gift", "insurance", "tax", "subscription", "allowance", "etc", "salary", "side",
            "interest", "income_etc", "transfer", "savings", "cash", "bank", "card", "invest"]
-ILLUSTRATIONS = {"ill-hero": "art_hero", "ill-family-link": "art_family", "ill-empty": "art_empty", "ill-capture": "art_capture"}
-DENSITIES = {"mdpi": 108, "hdpi": 162, "xhdpi": 216, "xxhdpi": 324, "xxxhdpi": 432}
-PINE_START, PINE_END = (0x2E, 0x7A, 0x62), (0x1B, 0x4D, 0x3E)
+ILL = {"ill-family": "art_family", "ill-empty": "art_empty", "ill-capture": "art_capture"}
 
 
-def trim(img: Image.Image) -> Image.Image:
-    """알파가 거의 0인 그림자 가장자리는 버리고 실제 그림만 남깁니다."""
-    alpha = img.getchannel("A").point(lambda a: 255 if a > 12 else 0)
-    box = alpha.getbbox()
+def trim(img):
+    box = img.getchannel("A").point(lambda a: 255 if a > 12 else 0).getbbox()
     return img.crop(box) if box else img
 
 
-def fit(img: Image.Image, size: int, fraction: float) -> Image.Image:
-    motif = trim(img)
-    scale = size * fraction / max(motif.size)
-    motif = motif.resize((max(1, round(motif.width * scale)), max(1, round(motif.height * scale))), Image.LANCZOS)
-    canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    canvas.alpha_composite(motif, ((size - motif.width) // 2, (size - motif.height) // 2))
-    return canvas
+def fit(img, size, fraction):
+    m = trim(img); k = size * fraction / max(m.size)
+    m = resize(m, (max(1, round(m.width * k)), max(1, round(m.height * k))))
+    c = Image.new("RGBA", (size, size)); c.alpha_composite(m, ((size - m.width) // 2, (size - m.height) // 2)); return c
 
 
-def sheet_cells(path: Path, names: list[str]) -> dict[str, Image.Image]:
-    sheet = Image.open(path).convert("RGBA")
-    w, h = sheet.size
-    out = {}
-    for i, name in enumerate(names):
-        r, c = divmod(i, 4)
-        cell = sheet.crop((round(c * w / 4), round(r * h / 4), round((c + 1) * w / 4), round((r + 1) * h / 4)))
-        out[name] = fit(cell, 192, 0.92)
-    return out
-
-
-def gradient(size: int) -> Image.Image:
-    bg = Image.new("RGBA", (size, size))
-    px = bg.load()
-    for y in range(size):
-        for x in range(size):
-            t = (x + y) / (2 * (size - 1))
-            px[x, y] = tuple(round(a + (b - a) * t) for a, b in zip(PINE_START, PINE_END)) + (255,)
-    return bg
-
-
-def webp(img: Image.Image, path: Path, quality: int) -> tuple[Path, bytes]:
-    """WebP로 인코딩만 합니다(파일은 build_art 끝에 한꺼번에 씁니다)."""
-    buf = io.BytesIO()
-    try:
-        img.save(buf, "WEBP", quality=quality, method=6)
+def webp(img, path, q):
+    b = io.BytesIO()
+    try: img.save(b, "WEBP", quality=q, method=6, alpha_quality=92)
     except (OSError, ValueError) as e:
-        # Pillow의 "encoding error N"은 libwebp 오류 번호이고, 1은 메모리 부족(VP8_ENC_ERROR_OUT_OF_MEMORY)입니다.
-        # 이 PC의 커밋 여유가 바닥난 날 docs/assets/art에서 멈춘 적이 있어요(#29).
-        raise SystemExit(f"WebP 인코딩 실패({path.name}): {e}. 'encoding error 1'은 메모리 부족이에요 — "
-                         "메모리를 비우고 다시 돌리세요. 아직 아무 파일도 바꾸지 않았어요")
-    return path, buf.getvalue()
+        # 'encoding error 1'은 libwebp의 메모리 부족이에요(#29). 아직 아무 파일도 바꾸지 않았습니다.
+        raise SystemExit(f"WebP 인코딩 실패({path.name}): {e}")
+    return path, b.getvalue()
 
 
-def build_art() -> None:
-    """카테고리·자산 아이콘과 일러스트(이름과 상관없는 그림).
-    전부 인코딩한 뒤에 씁니다: 예전에는 도중에 실패하면 그 전 파일만 다시 인코딩돼 바이트가 바뀐 채 남았어요(#29)."""
-    nodpi = RES / "drawable-nodpi"
-    web_art = DOCS / "art"
-    out: list[tuple[Path, bytes]] = []
-    icons = {**sheet_cells(SRC / "categories-a.png", SHEET_A), **sheet_cells(SRC / "categories-b.png", SHEET_B)}
-    for name, img in icons.items():
-        out.append(webp(img, nodpi / f"art_cat_{name}.webp", 88))
-
-    for src, dst in ILLUSTRATIONS.items():
-        img = trim(Image.open(SRC / f"{src}.png").convert("RGBA"))
-        img.thumbnail((960, 960), Image.LANCZOS)
-        out.append(webp(img, nodpi / f"{dst}.webp", 86))
-        out.append(webp(img, web_art / f"{dst.removeprefix('art_')}.webp", 84))  # 소개 페이지용
-    for name in ("card", "savings", "bank"):
-        out.append(webp(icons[name].resize((128, 128), Image.LANCZOS), web_art / f"cat-{name}.webp", 88))
-
-    for path, data in out:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(data)
-    print(f"categories {len(icons)}, illustrations {len(ILLUSTRATIONS)}")
+def build_art():
+    """전부 인코딩한 뒤에 한꺼번에 씁니다(#29)."""
+    out = []
+    for sheet, names in (("categories-a", SHEET_A), ("categories-b", SHEET_B)):
+        im = key(SRC / f"{sheet}.webp"); w, h = im.size
+        for i, n in enumerate(names):
+            r, c = divmod(i, 4)
+            cell = fit(im.crop((round(c * w / 4), round(r * h / 4), round((c + 1) * w / 4), round((r + 1) * h / 4))), 192, 0.97)
+            for d in (RES / "drawable-nodpi", WEB / "art"): out.append(webp(cell, d / f"art_cat_{n}.webp", 86))
+            if n in ("card", "savings", "bank"): out.append(webp(resize(cell, (128, 128)), DOCS / "art" / f"cat-{n}.webp", 86))
+    for s, n in ILL.items():
+        im = trim(key(SRC / f"{s}.webp", warm=(s == "ill-empty"), tips=0 if s == "ill-empty" else 18)); k = 720 / max(im.size)
+        im = resize(im, (round(im.width * k), round(im.height * k)))
+        for p in (RES / "drawable-nodpi" / f"{n}.webp", DOCS / "art" / f"{n.removeprefix('art_')}.webp"): out.append(webp(im, p, 84))
+        if n != "art_capture": out.append(webp(im, WEB / "art" / f"{n}.webp", 84))
+    for p, b in out: p.parent.mkdir(parents=True, exist_ok=True); p.write_bytes(b)
+    print("그림", len(out), "개", sum(len(b) for _, b in out) // 1024, "KB")
 
 
-def build_icon() -> None:
-    """런처 아이콘 전경(밀도별)과 README·웹용 전체 아이콘."""
-    icon = Image.open(SRC / "icon-nest.png").convert("RGBA")  # 둥지 A안 (DECISIONS.md D-24)
-    for density, px in DENSITIES.items():
-        d = RES / f"mipmap-{density}"
-        d.mkdir(parents=True, exist_ok=True)
-        fg = fit(icon, px, 0.58)  # 0.58 x 108dp = 63dp, 66dp 안전 원 안
-        fg.save(d / "ic_launcher_foreground.png", optimize=True)
+def sky(n, moon_at, moon_r):
+    """밤하늘과 그 가운데 뜬 달. 좌표는 0~1."""
+    y, x = np.mgrid[0:n, 0:n] / (n - 1)
+    t = y[..., None]; top, low = np.array([6, 44, 50.]), np.array([20, 98, 98.])
+    a = top * (1 - t) + low * t
+    d = np.hypot(x - moon_at[0], y - moon_at[1])[..., None]
+    g = np.clip(1 - (d - moon_r) / (moon_r * 1.1), 0, 1) ** 2.4
+    a = a + (np.array([255, 226, 160.]) - a) * g * 0.5
+    im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).convert("RGBA")
+    m = resize(Image.open(RES / "drawable-nodpi/scene_moon.webp").convert("RGBA"), (round(moon_r * 2 * n),) * 2)
+    im.alpha_composite(m, (round((moon_at[0] - moon_r) * n), round((moon_at[1] - moon_r) * n))); return im
 
-    full = gradient(1024)
-    full.alpha_composite(fit(icon, 1024, 0.66))
-    DOCS.mkdir(parents=True, exist_ok=True)
-    full.save(ROOT / "design/art/icon-full.png", optimize=True)
-    for px in (192, 512):
-        full.resize((px, px), Image.LANCZOS).save(DOCS / f"icon-{px}.png", optimize=True)
-    print(f"launcher {len(DENSITIES)} densities")
+
+def build_icon():
+    nest = trim(key(SRC / "icon-nest.webp", warm=True))
+    S = 432; at, r = (0.5, 0.44), 0.268        # 108dp 안에서 보이는 72dp 에 달이 거의 가득 찬다
+    def front(n, h=0.475, bottom=0.765):
+        k = n * h / nest.height; m = resize(nest, (round(nest.width * k), round(nest.height * k)))
+        c = Image.new("RGBA", (n, n)); pos = ((n - m.width) // 2, round(n * bottom) - m.height)
+        sh = Image.new("RGBA", (n, n)); q = Image.new("RGBA", m.size, (4, 30, 32, 0)); q.putalpha(m.getchannel("A").point(lambda a: a * 120 // 255))
+        sh.alpha_composite(q, (pos[0], pos[1] + n // 90)); c.alpha_composite(sh.filter(ImageFilter.GaussianBlur(n / 60))); c.alpha_composite(m, pos); return c
+    bg = sky(S, at, r); bg.convert("RGB").save(RES / "drawable-nodpi/ic_launcher_sky.webp", quality=90, method=6)
+    front(S).save(RES / "drawable-nodpi/ic_launcher_nest.webp", quality=92, method=6)
+    # 전체 아이콘: 보이는 72dp 만 잘라 1024 로
+    big = sky(1536, at, r); big.alpha_composite(front(1536)); full = big.crop((256, 256, 1280, 1280)); full.save(ROOT / "design/art/icon-full.png", optimize=True)
+    for p, n in ((DOCS / "icon-192.png", 192), (DOCS / "icon-512.png", 512), (WEB / "icon-192.png", 192), (ROOT / "design/play/icon-512.png", 512)):
+        full.convert("RGB").resize((n, n), Image.LANCZOS).save(p, optimize=True)
+    # 가운데 + 단추로 쓰는 둥지
+    b = fit(nest, 264, 0.98); b.save(RES / "drawable-nodpi/art_nest.webp", quality=90, method=6)
+    print("아이콘")
 
 
 if __name__ == "__main__":
     what = sys.argv[1] if len(sys.argv) > 1 else "all"
-    if what in ("all", "art"):
-        build_art()
-    if what in ("all", "icon"):
-        build_icon()
+    if what in ("all", "art"): build_art()
+    if what in ("all", "icon"): build_icon()

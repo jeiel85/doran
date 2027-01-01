@@ -6,7 +6,7 @@
 import { type Day, type YM, addDays, addMonths, atDay, dayOf, lastDay, millis, parseDay, weekday, ymKey, ymOf } from "../core/date";
 import { won } from "../core/fmt";
 import { ALLOWANCE, EXPENSE_FALLBACK, INCOME_FALLBACK } from "./defaults";
-import { type Kind, type Txn } from "./model";
+import { type Kind, type Recurring, type Txn } from "./model";
 import type { LedgerState } from "./state";
 
 /** [start, end) 날짜 구간. */
@@ -220,4 +220,59 @@ export function carryIn(s: LedgerState, p: Period, me: string | null, includeSen
   const e = entries(s, prev, me, includeSenders);
   if (!e.some((x) => x.counted && !x.allowanceSummary)) return 0;
   return Math.max(0, budget - expense(e));
+}
+
+/** [from]~[to] 사이에 [r]이 장부에 들어갈 날(폰의 Stats.occurrences). */
+function dueDates(r: Recurring, from: Day, to: Day): Day[] {
+  if (r.paused) return [];
+  const started = dayOf(r.startAt), ended = r.endAt === null ? to : dayOf(r.endAt);
+  const start = started > from ? started : from, end = ended < to ? ended : to;
+  const out: Day[] = [];
+  if (start > end) return out;
+  const on = (ym: YM, day: number) => atDay(ym, Math.min(Math.max(day, 1), parseDay(lastDay(ym)).d));
+  if (r.period === "w") {
+    const dow = Math.min(Math.max(r.day, 1), 7) % 7; // 폰은 1=월…7=일, 여기 weekday 는 0=일
+    let d = start;
+    while (weekday(d) !== dow) d = addDays(d, 1);
+    for (; d <= end; d = addDays(d, 7)) out.push(d);
+  } else if (r.period === "y") {
+    for (let y = parseDay(start).y; y <= parseDay(end).y; y++) {
+      const d = on({ y, m: Math.min(Math.max(r.month, 1), 12) }, r.day);
+      if (d >= start && d <= end) out.push(d);
+    }
+  } else {
+    for (let ym = ymOf(start); atDay(ym, 1) <= end; ym = addMonths(ym, 1)) {
+      const d = on(ym, r.day);
+      if (d >= start && d <= end) out.push(d);
+    }
+  }
+  return out;
+}
+
+/**
+ * [from]~[to] 사이에 앞으로 나갈 고정지출(폰의 Stats.ahead, 예산의 '나갈 고정지출' 몫). 이미 장부에 들어온 것은 뺍니다:
+ * 매달 규칙은 같은 가계부 한 달에, 그 밖은 정한 날 앞뒤 3일 안에 이어진 내역이 있으면 들어온 것입니다.
+ * 월 용돈 규칙은 폰에서 휴일이면 앞 영업일로 당기지만(D-27·D-38) 여기서는 정한 날로 둡니다. 들어온 뒤에는 어느 쪽이든 빠지므로 몫은 같습니다.
+ */
+export function ahead(s: LedgerState, from: Day, to: Day, includeSenders = true): [Recurring, Day][] {
+  if (to < from) return [];
+  const near = 3 * 86_400_000;
+  const linked = new Map<string, number[]>();
+  for (const t of s.txns.values()) if (t.recurringId) linked.set(t.recurringId, [...(linked.get(t.recurringId) ?? []), t.at]);
+  const out: [Recurring, Day][] = [];
+  for (const r of s.recurrings.values()) {
+    if (r.kind !== "e" || (!includeSenders && s.member(r.memberId)?.role === "sender")) continue;
+    for (const d of dueDates(r, from, to)) {
+      const at = millis(d) + 9 * 3_600_000;
+      const p = r.period === "m" ? periodOf(d, s.household.monthStartDay) : null;
+      if (!(linked.get(r.id) ?? []).some((x) => Math.abs(x - at) <= near || (p !== null && inPeriod(p, x)))) out.push([r, d]);
+    }
+  }
+  return out.sort((a, b) => (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : a[0].name < b[0].name ? -1 : 1));
+}
+
+/** 예산의 세 몫(폰의 Stats.BudgetSplit): 쓴 돈, 나갈 고정지출, 마음대로 쓸 수 있는 돈. */
+export function budgetSplit(budget: number, spent: number, reserved: number, daysLeft: number) {
+  const left = budget - spent, free = left - reserved;
+  return { left, free, perDay: free > 0 ? Math.floor(free / Math.max(1, daysLeft)) : 0 };
 }

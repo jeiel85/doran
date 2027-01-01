@@ -1,9 +1,9 @@
 // 폰의 WebParityTest(android/app/src/test/.../WebParityTest.kt)와 같은 장부·같은 기대값입니다(DECISIONS.md D-43).
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { dayOf } from "../src/core/date";
+import { addDays, dayOf, ymOf } from "../src/core/date";
 import { LedgerState, type Row } from "../src/ledger/state";
-import { PC_SELF, budgets, byCategory, byDay, byMember, carryIn, entries, expense, income, period } from "../src/ledger/stats";
+import { PC_SELF, budgets, byCategory, byDay, byMember, calendarRange, carryIn, entries, expense, income, period } from "../src/ledger/stats";
 
 interface Case {
   name: string; ym: [number, number]; startDay: number; expense: number; income: number; entryCount: number;
@@ -50,4 +50,12 @@ describe("합계가 폰과 같다", () => {
   test("시험 장부의 시각은 한국 정오라 날짜가 흔들리지 않는다", () => {
     expect(dayOf(Date.UTC(2026, 11, 2, 3))).toBe("2026-12-02");
   });
+});
+
+// 가지에는 한 달 시작일부터의 날들이 있습니다. 25일에 시작하면 2월 20일도 '1월'의 가지에 있어, 그 달의 달력으로 열어야 내역이 보입니다.
+test("가지의 어느 날을 열어도 그날이 든 달력이 보인다", () => {
+  const p = period({ y: 2027, m: 1 }, 25);
+  const shows = (ym: { y: number; m: number }, d: string) => { const [from, to] = calendarRange(ym); return d >= from && d < to; };
+  for (let d = p.start; d < p.end; d = addDays(d, 1)) expect(shows(ymOf(d), d), d).toBe(true);
+  expect(shows(p.label, "2027-02-20")).toBe(false);
 });

@@ -10,6 +10,8 @@ import { Engine, tabLink } from "../sync/engine";
 import { JoinError, attachTo, claimInvite, detach, takeInviteFromUrl } from "../sync/join";
 import { IdbStore, type OpStore } from "../sync/store";
 import { Main } from "./Main";
+import { Bird, Scene } from "./Scene";
+import { type SceneModel, jitter } from "../scene/scene";
 
 const IDLE_LOCK_MS = 15 * 60_000;
 /** 앱의 'PC에서 보기' 링크로 열렸으면 그 초대(주소창에서는 바로 지움). */
@@ -112,6 +114,16 @@ export function App() {
   }
 }
 
+/** 연결·잠금 화면의 보기 그림: 이 달의 꽃이 핀 가지. 장부를 열기 전이라 실제 숫자와 아무 관련이 없습니다. */
+const sample: Omit<SceneModel, "dark"> = (() => {
+  const now = new Date(), n = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const days = Array.from({ length: n }, (_, i) => ({ spent: i % 7 === 3 || i % 11 === 5 ? 0 : Math.round(20_000 + 55_000 * (1 + jitter(i, 5))), income: i === 9 || i === 16 ? 1 : 0, planned: i % 6 === 2 }));
+  return { days, today: Math.floor((n * 2) / 3), free: 0.44, reserved: 0.1, month: now.getMonth() + 1, birds: [{ color: 0, sings: true }, { color: 1, sings: true }], eggs: [0.5] };
+})();
+function GateScene() {
+  return <div class="gate-scene" aria-hidden="true"><Scene model={sample} id="gate" summary="" /></div>;
+}
+
 function Splash({ text }: { text: string }) {
   return <div class="splash"><img src="art/art_family.webp" alt="" width="160" height="160" /><p>{text}</p></div>;
 }
@@ -137,7 +149,7 @@ function Join({ onJoined }: { onJoined: (s: Secrets, password: string) => Promis
     }
   };
   return (
-    <div class="gate">
+    <div class="gate"><GateScene />
       <form class="gate-card" onSubmit={submit}>
         <div class="brand"><img src="icon-192.png" alt="" width="36" height="36" />둥지 PC</div>
         <h1>PC에서 가계부 보기</h1>
@@ -190,7 +202,7 @@ function Lock({ vault, onUnlock, onReset }: { vault: Vault; onUnlock: (s: Secret
     }
   };
   return (
-    <div class="gate">
+    <div class="gate"><GateScene />
       <form class="gate-card" onSubmit={submit}>
         <div class="brand"><img src="icon-192.png" alt="" width="36" height="36" />둥지 PC</div>
         <h1>잠겨 있어요</h1>
@@ -228,7 +240,7 @@ function Pick({ engine, onPick }: { engine: Engine; onPick: (memberId: string) =
     return () => window.clearInterval(t);
   }, [engine, members.length]);
   return (
-    <div class="gate">
+    <div class="gate"><GateScene />
       <div class="gate-card">
         <div class="brand"><img src="icon-192.png" alt="" width="36" height="36" />둥지 PC</div>
         <h1>누구의 PC인가요?</h1>
@@ -237,7 +249,7 @@ function Pick({ engine, onPick }: { engine: Engine; onPick: (memberId: string) =
         <div class="pick">
           {members.map((m) => (
             <button key={m.id} class="btn pick-btn" disabled={busy} onClick={async () => { setBusy(true); await onPick(m.id); }}>
-              <span class={`dot m${m.color % 6}`} />{m.name}
+              <Bird color={m.color} size={40} />{m.name}
             </button>
           ))}
         </div>

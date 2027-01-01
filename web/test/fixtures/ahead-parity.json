@@ -1,0 +1,279 @@
+{
+ "about": "앞으로 나갈 고정지출이 폰(Stats.ahead)과 웹(stats.ts ahead)에서 같은지. 시각은 모두 한국 정오(UTC 3시).",
+ "entities": [
+  {
+   "type": "household",
+   "id": "home",
+   "json": {
+    "name": "시험집",
+    "monthStartDay": 1,
+    "budget": 2000000
+   }
+  },
+  {
+   "type": "member",
+   "id": "m.h",
+   "json": {
+    "name": "가",
+    "role": "member",
+    "color": 0
+   }
+  },
+  {
+   "type": "member",
+   "id": "m.p",
+   "json": {
+    "name": "나",
+    "role": "sender",
+    "color": 2
+   }
+  },
+  {
+   "type": "recurring",
+   "id": "r.rent",
+   "json": {
+    "name": "관리비",
+    "kind": "e",
+    "amount": 231000,
+    "period": "m",
+    "day": 25,
+    "month": 1,
+    "startAt": 1790823600000
+   }
+  },
+  {
+   "type": "recurring",
+   "id": "r.last",
+   "json": {
+    "name": "말일 적금",
+    "kind": "e",
+    "amount": 300000,
+    "period": "m",
+    "day": 31,
+    "month": 1,
+    "startAt": 1790823600000
+   }
+  },
+  {
+   "type": "recurring",
+   "id": "r.sub",
+   "json": {
+    "name": "구독",
+    "kind": "e",
+    "amount": 13500,
+    "period": "m",
+    "day": 20,
+    "month": 1,
+    "startAt": 1790823600000
+   }
+  },
+  {
+   "type": "recurring",
+   "id": "r.week",
+   "json": {
+    "name": "주간 청소",
+    "kind": "e",
+    "amount": 40000,
+    "period": "w",
+    "day": 7,
+    "month": 1,
+    "startAt": 1790823600000
+   }
+  },
+  {
+   "type": "recurring",
+   "id": "r.year",
+   "json": {
+    "name": "자동차 보험",
+    "kind": "e",
+    "amount": 700000,
+    "period": "y",
+    "day": 18,
+    "month": 2,
+    "startAt": 1790823600000
+   }
+  },
+  {
+   "type": "recurring",
+   "id": "r.pay",
+   "json": {
+    "name": "월급",
+    "kind": "i",
+    "amount": 3000000,
+    "period": "m",
+    "day": 25,
+    "month": 1,
+    "startAt": 1790823600000
+   }
+  },
+  {
+   "type": "recurring",
+   "id": "r.off",
+   "json": {
+    "name": "쉬는 것",
+    "kind": "e",
+    "amount": 9900,
+    "period": "m",
+    "day": 22,
+    "month": 1,
+    "startAt": 1790823600000,
+    "paused": true
+   }
+  },
+  {
+   "type": "recurring",
+   "id": "r.end",
+   "json": {
+    "name": "끝난 것",
+    "kind": "e",
+    "amount": 5000,
+    "period": "m",
+    "day": 28,
+    "month": 1,
+    "startAt": 1790823600000,
+    "endAt": 1801018800000
+   }
+  },
+  {
+   "type": "recurring",
+   "id": "r.mom",
+   "json": {
+    "name": "보낸 가족 통신비",
+    "kind": "e",
+    "amount": 33000,
+    "period": "m",
+    "day": 27,
+    "month": 1,
+    "memberId": "m.p",
+    "startAt": 1790823600000
+   }
+  },
+  {
+   "type": "txn",
+   "id": "t.sub",
+   "json": {
+    "kind": "e",
+    "amount": 13500,
+    "at": 1799118000000,
+    "merchant": "구독",
+    "memberId": "m.h",
+    "source": "manual",
+    "recurringId": "r.sub"
+   }
+  },
+  {
+   "type": "txn",
+   "id": "t.week",
+   "json": {
+    "kind": "e",
+    "amount": 40000,
+    "at": 1800327600000,
+    "merchant": "주간 청소",
+    "memberId": "m.h",
+    "source": "manual",
+    "recurringId": "r.week"
+   }
+  }
+ ],
+ "cases": [
+  {
+   "name": "1월 17일부터 말일까지",
+   "from": "2027-01-17",
+   "to": "2027-01-31",
+   "senders": true,
+   "ahead": [
+    [
+     "r.week",
+     "2027-01-24"
+    ],
+    [
+     "r.rent",
+     "2027-01-25"
+    ],
+    [
+     "r.mom",
+     "2027-01-27"
+    ],
+    [
+     "r.last",
+     "2027-01-31"
+    ],
+    [
+     "r.week",
+     "2027-01-31"
+    ]
+   ],
+   "sum": 644000
+  },
+  {
+   "name": "보낸 가족을 빼면",
+   "from": "2027-01-17",
+   "to": "2027-01-31",
+   "senders": false,
+   "ahead": [
+    [
+     "r.week",
+     "2027-01-24"
+    ],
+    [
+     "r.rent",
+     "2027-01-25"
+    ],
+    [
+     "r.last",
+     "2027-01-31"
+    ],
+    [
+     "r.week",
+     "2027-01-31"
+    ]
+   ],
+   "sum": 611000
+  },
+  {
+   "name": "2월은 말일이 28일이고 연 1회 보험이 든다",
+   "from": "2027-02-15",
+   "to": "2027-02-28",
+   "senders": true,
+   "ahead": [
+    [
+     "r.year",
+     "2027-02-18"
+    ],
+    [
+     "r.sub",
+     "2027-02-20"
+    ],
+    [
+     "r.week",
+     "2027-02-21"
+    ],
+    [
+     "r.rent",
+     "2027-02-25"
+    ],
+    [
+     "r.mom",
+     "2027-02-27"
+    ],
+    [
+     "r.last",
+     "2027-02-28"
+    ],
+    [
+     "r.week",
+     "2027-02-28"
+    ]
+   ],
+   "sum": 1357500
+  },
+  {
+   "name": "끝이 시작보다 앞서면 없다",
+   "from": "2027-02-01",
+   "to": "2027-01-31",
+   "senders": true,
+   "ahead": [],
+   "sum": 0
+  }
+ ]
+}

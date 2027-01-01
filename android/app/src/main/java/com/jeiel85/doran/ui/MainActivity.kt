@@ -37,7 +37,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
@@ -57,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -116,8 +116,7 @@ sealed interface Route {
 }
 
 enum class Tab(val label: String, val icon: ImageVector) {
-    HOME("홈", Icons.Rounded.Home), LEDGER("내역", Icons.Rounded.CalendarMonth),
-    STATS("통계", Icons.Rounded.PieChart), ASSETS("자산", Icons.Rounded.AccountBalanceWallet)
+    HOME("홈", TabIcons.Nest), LEDGER("내역", TabIcons.Twig), STATS("통계", TabIcons.Rings), ASSETS("자산", TabIcons.Acorn)
 }
 
 class Nav {
@@ -172,8 +171,11 @@ class MainActivity : FragmentActivity() {
                     if (!locked && id.onboarded) UndoBar(Modifier.align(Alignment.BottomCenter).padding(bottom = navBarBottom(96.dp)))
                     // 화면은 시스템 바 밑까지 그려지므로(edge-to-edge) 스크롤한 내용이 위 상태 표시줄·아래 뒤로/홈/최근 앱 버튼과
                     // 겹쳐 보이지 않게 그 자리에 배경색 띠를 덮습니다. 제스처 탐색이면 아래 띠는 얇은 막대 높이만큼만 생깁니다.
-                    Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(P.c.bg))
-                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsBottomHeight(WindowInsets.navigationBars).background(P.c.bg))
+                    // 하늘이 맨 위까지 이어지는 화면에서는 위 띠를 걷습니다([TopStrip]).
+                    if (!TopStrip.open) Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).clipToBounds().background(P.c.bg).skyWash())
+                    // 아래는 안개처럼 풀어 떠 있는 막대 밑이 끊겨 보이지 않게 합니다. 버튼 자리는 거의 다 덮습니다.
+                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsBottomHeight(WindowInsets.navigationBars)
+                        .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(P.c.bg.copy(alpha = 0.55f), P.c.bg.copy(alpha = 0.96f)))))
                 }
             }
         }
@@ -250,17 +252,17 @@ class MainActivity : FragmentActivity() {
 
 @Composable
 private fun LockScreen(onUnlock: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Image(painterResource(R.mipmap.ic_launcher_foreground), null, Modifier.size(140.dp))
+    Column(Modifier.fillMaxSize().background(skyBrush()).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Image(painterResource(R.drawable.art_nest), null, Modifier.size(140.dp))
         Text("둥지", style = MaterialTheme.typography.headlineSmall, color = P.c.ink)
         Spacer(Modifier.height(6.dp))
         Text("우리 집 가계부가 잠겨 있어요", style = MaterialTheme.typography.bodyMedium, color = P.c.inkSoft)
         Spacer(Modifier.height(32.dp))
-        Row(Modifier.clip(RoundedCornerShape(18.dp)).background(P.c.pine).clickable(onClick = onUnlock).padding(horizontal = 24.dp, vertical = 14.dp),
+        Row(Modifier.clip(leaf(18.dp)).background(P.c.pine).clickable(onClick = onUnlock).padding(horizontal = 24.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Lock, null, tint = Color.White)
+            Icon(Icons.Rounded.Lock, null, tint = P.c.onPine)
             Spacer(Modifier.size(8.dp))
-            Text("잠금 풀기", color = Color.White, style = MaterialTheme.typography.labelLarge)
+            Text("잠금 풀기", color = P.c.onPine, style = MaterialTheme.typography.labelLarge)
         }
     }
 }
@@ -323,7 +325,7 @@ private fun Root(nav: Nav) {
 @Composable
 private fun MainTabs(nav: Nav) {
     Box(Modifier.fillMaxSize()) {
-        AnimatedContent(nav.tab, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "tab") { tab ->
+        AnimatedContent(nav.tab, Modifier.underDock(), transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "tab") { tab ->
             when (tab) {
                 Tab.HOME -> HomeScreen(nav)
                 Tab.LEDGER -> LedgerScreen(nav)
@@ -331,51 +333,7 @@ private fun MainTabs(nav: Nav) {
                 Tab.ASSETS -> AssetsScreen(nav)
             }
         }
+        DockMist(Modifier.align(Alignment.BottomCenter))
         BottomBar(nav, Modifier.align(Alignment.BottomCenter))
-    }
-}
-
-/** 떠 있는 하단 막대: 탭 4개 사이 가운데에 + 버튼. */
-@Composable
-private fun BottomBar(nav: Nav, modifier: Modifier) {
-    Box(modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp)) {
-        Row(
-            // 큰 글꼴에서 탭 글자가 잘리지 않게 높이는 최소값만 둡니다(BENCHMARK.md 7-4).
-            Modifier.fillMaxWidth().heightIn(min = 66.dp)
-                .shadow(18.dp, RoundedCornerShape(24.dp), ambientColor = P.c.shadow, spotColor = Color(0x22000000))
-                .clip(RoundedCornerShape(24.dp)).background(P.c.surface).padding(horizontal = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            listOf(Tab.HOME, Tab.LEDGER).forEach { TabItem(it, nav, Modifier.weight(1f)) }
-            Spacer(Modifier.weight(1f))
-            listOf(Tab.STATS, Tab.ASSETS).forEach { TabItem(it, nav, Modifier.weight(1f)) }
-        }
-        Box(
-            Modifier.align(Alignment.Center).offset(y = (-14).dp).size(60.dp)
-                .shadow(14.dp, CircleShape, spotColor = P.c.pine.copy(alpha = 0.5f))
-                .clip(CircleShape).background(P.c.pine)
-                .clickable { nav.go(Route.Entry(date = nav.addDate())) },
-            contentAlignment = Alignment.Center,
-        ) {
-            // 내역 달력에서 다른 날을 골라 두었으면 그날로 씁니다. 화면 읽기 프로그램에도 어느 날로 쓰는지 알려 줍니다.
-            val day = nav.addDate()?.takeIf { it != LocalDate.now(com.jeiel85.doran.core.Fmt.zone) }
-            Icon(Icons.Rounded.Add, day?.let { "${it.monthValue}월 ${it.dayOfMonth}일 내역 쓰기" } ?: "내역 쓰기", tint = Color.White, modifier = Modifier.size(32.dp))
-        }
-    }
-}
-
-@Composable
-private fun TabItem(tab: Tab, nav: Nav, modifier: Modifier) {
-    val selected = nav.tab == tab
-    Column(
-        // 내역 탭에 있는데 한 번 더 누르면 오늘로 돌아옵니다(다른 화면을 다녀와도 보던 날에 남아 있으므로).
-        // 탭 역할·선택 상태를 화면 읽기에 알리고, 아이콘 설명은 빼서 "내역 내역"으로 두 번 읽히지 않게 합니다.
-        modifier.clip(RoundedCornerShape(16.dp)).selectable(selected = selected, role = androidx.compose.ui.semantics.Role.Tab) {
-            if (selected && tab == Tab.LEDGER) nav.ledger.show(LocalDate.now(com.jeiel85.doran.core.Fmt.zone)) else nav.tab = tab
-        }.padding(vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(tab.icon, null, tint = if (selected) P.c.pine else P.c.inkFaint, modifier = Modifier.size(24.dp))
-        Text(tab.label, style = MaterialTheme.typography.labelMedium, color = if (selected) P.c.pine else P.c.inkFaint)
     }
 }

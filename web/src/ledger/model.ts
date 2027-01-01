@@ -86,10 +86,22 @@ export const captured = (t: Txn) => t.source === "push" || t.source === "sms" ||
 export interface Budget { id: string; categoryId: string; amount: number }
 export const budgetFrom = (id: string, o: Json): Budget => ({ id, categoryId: str(o, "categoryId") ?? "", amount: numOr(o, "amount", 0) });
 
-export interface Recurring { id: string; name: string; kind: Kind; amount: number; period: string; day: number; paused: boolean }
+export interface Recurring {
+  id: string; name: string; kind: Kind; amount: number; memberId: string | null;
+  /** "m" 매월 day, "w" 매주 day(1=월…7=일), "y" 매년 month/day */
+  period: string; day: number; month: number; startAt: number; endAt: number | null; paused: boolean;
+}
 export const recurringFrom = (id: string, o: Json): Recurring => ({
-  id, name: str(o, "name") ?? "", kind: kindOf(o.kind), amount: numOr(o, "amount", 0), period: str(o, "period") ?? "m",
-  day: numOr(o, "day", 1), paused: bool(o, "paused"),
+  id, name: str(o, "name") ?? "", kind: kindOf(o.kind), amount: numOr(o, "amount", 0), memberId: str(o, "memberId"),
+  period: str(o, "period") ?? "m", day: numOr(o, "day", 1), month: numOr(o, "month", 1), startAt: numOr(o, "startAt", 0), endAt: numN(o, "endAt"),
+  paused: bool(o, "paused"),
+});
+
+/** 저축 목표. 계좌를 이은 목표는 그 잔액이 모은 돈이라 웹이 셈하지 않습니다([saved]는 null). */
+export interface Goal { id: string; name: string; target: number; saved: number | null; done: boolean; order: number }
+export const goalFrom = (id: string, o: Json): Goal => ({
+  id, name: str(o, "name") ?? "", target: numOr(o, "target", 0), done: bool(o, "done"), order: numOr(o, "order", 0),
+  saved: str(o, "accountId") ? null : (Array.isArray(o.entries) ? o.entries : []).reduce((n: number, e: unknown) => n + numOr((e ?? {}) as Json, "amount", 0), 0),
 });
 
 export interface AllowanceSummary { id: string; memberId: string; month: string; spent: number; count: number }
