@@ -185,6 +185,7 @@ label.check { display: flex; align-items: center; gap: 6px; }
 
 /* 달력 */
 .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)) minmax(0, .85fr); background: var(--surface); border-radius: var(--leaf); overflow: hidden; padding: 6px 10px 12px; }
+.cal-title { margin: 0 4px 10px; }
 .cal-head { padding: 10px 8px 8px; font-size: .87em; font-weight: 600; color: var(--ink-soft); }
 .cal-head.w0, .cal-cell.w0 .dnum { color: var(--expense); }
 .cal-head.w6, .cal-cell.w6 .dnum { color: var(--transfer); }

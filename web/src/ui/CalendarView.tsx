@@ -10,7 +10,8 @@ import { sizeRef } from "../scene/scene";
 
 const HEAD = ["일", "월", "화", "수", "목", "금", "토"];
 
-export function CalendarView({ ctx, picked, setPicked }: { ctx: Ctx; picked: string | null; setPicked: (d: string | null) => void }) {
+/** [titled]: 왼쪽에서 고른 달과 다른 달을 보여 줄 때 달 이름을 적습니다. */
+export function CalendarView({ ctx, titled, picked, setPicked }: { ctx: Ctx; titled: boolean; picked: string | null; setPicked: (d: string | null) => void }) {
   const s = ctx.engine.state;
   const [from, to] = calendarRange(ctx.ym);
   // 앞뒤 달 날짜도 흐리게 보여 주므로 달력 범위 전체를 읽고, 용돈 월 합계 줄은 그 달 1일에 둡니다(Stats.entries summaryAt).
@@ -27,6 +28,7 @@ export function CalendarView({ ctx, picked, setPicked }: { ctx: Ctx; picked: str
 
   return (
     <section class="calendar">
+      {titled && <h3 class="cal-title">{ctx.ym.y}년 {ctx.ym.m}월</h3>}
       <div class="cal-grid" role="grid" aria-label={`${ctx.ym.y}년 ${ctx.ym.m}월 달력`}>
         {HEAD.map((h, i) => <div key={h} class={`cal-head w${i}`}>{h}</div>)}
         <div class="cal-head">주 합계</div>

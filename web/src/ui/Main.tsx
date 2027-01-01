@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
-import { type Day, type YM, addDays, addMonths, dayOf, daysBetween, parseDay, todayDay, weekday } from "../core/date";
+import { type Day, type YM, addDays, addMonths, dayOf, daysBetween, parseDay, todayDay, weekday, ymKey, ymOf } from "../core/date";
 import { relative, won } from "../core/fmt";
 import type { Secrets } from "../crypto/vault";
 import type { LedgerState } from "../ledger/state";
@@ -51,6 +51,8 @@ export function Main({ engine, secrets, store, onLock, onDisconnect, onForget }:
   const ym = addMonths(base, offset);
   const p = period(ym, start);
   const [picked, setPicked] = useState<Day | null>(null);
+  // 가지에서 연 날이 든 달. 한 달 시작일이 1일이 아니면 가지의 뒤쪽 날들은 달력의 다음 달에 있습니다.
+  const [opened, setOpened] = useState<YM | null>(null);
   const [dialog, setDialog] = useState<{ id: string | "new"; at?: number } | null>(null);
 
   // 보이는 동안 1분마다, 다시 볼 때 바로 받습니다. 폰이 올리면 중계가 폰들은 깨우지만 PC는 깨울 수 없어서요.
@@ -69,8 +71,8 @@ export function Main({ engine, secrets, store, onLock, onDisconnect, onForget }:
 
   return (
     <div class="shell">
-      <Sky s={s} p={p} list={e} name={`${meName ?? "?"}의 PC`} ym={ym} start={start} move={(n) => setOffset(n === 0 ? 0 : offset + n)}
-        onOpen={(d) => { setPicked(d); setTab("calendar"); }} />
+      <Sky s={s} p={p} list={e} name={`${meName ?? "?"}의 PC`} ym={ym} start={start} move={(n) => { setOffset(n === 0 ? 0 : offset + n); setPicked(null); setOpened(null); }}
+        onOpen={(d) => { setPicked(d); setOpened(ymOf(d)); setTab("calendar"); }} />
       <div class="page">
       <header class="top">
         <nav class="tabs" role="tablist">
@@ -90,7 +92,7 @@ export function Main({ engine, secrets, store, onLock, onDisconnect, onForget }:
       )}
       <main class="view">
         {tab === "list" && <LedgerView ctx={ctx} list={e} />}
-        {tab === "calendar" && <CalendarView ctx={ctx} picked={picked} setPicked={setPicked} />}
+        {tab === "calendar" && <CalendarView ctx={opened ? { ...ctx, ym: opened } : ctx} titled={!!opened && ymKey(opened) !== ymKey(ym)} picked={picked} setPicked={setPicked} />}
         {tab === "stats" && <StatsView ctx={ctx} list={e} start={start} />}
         {tab === "budget" && <BudgetView ctx={ctx} list={e} />}
         {tab === "settings" && <SettingsView ctx={ctx} secrets={secrets} mine={mine}
