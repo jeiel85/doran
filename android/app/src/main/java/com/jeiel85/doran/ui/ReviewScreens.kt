@@ -44,6 +44,7 @@ import com.jeiel85.doran.logic.Review
 import com.jeiel85.doran.logic.Stats
 import com.jeiel85.doran.ui.scene.DayBloom
 import com.jeiel85.doran.ui.scene.MonthBud
+import com.jeiel85.doran.ui.scene.SceneGeo
 import java.time.LocalDate
 
 /** 연간 리포트: 월별 지출·수입 막대, 한 해 합계·월평균·가장 많이 쓴 달, 카테고리·가게·사람별. */
@@ -145,16 +146,16 @@ private fun MonthFlowers(months: List<Review.Month>) {
                         contentDescription = "${n}월 " + if (m.future) "아직 안 옴" else "지출 ${Fmt.won(m.expense)}, 수입 ${Fmt.won(m.income)}"
                     }, horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.fillMaxWidth().height(high), contentAlignment = Alignment.BottomCenter) {
-                            val tall = 16.dp + 62.dp * (m.expense.toFloat() / max)
-                            Canvas(Modifier.width(14.dp).height(tall)) {
-                                val lean = size.width * if (n % 2 == 0) 0.3f else -0.3f
-                                drawPath(Path().apply {
-                                    moveTo(size.width / 2, size.height)
-                                    quadraticTo(size.width / 2 + lean, size.height / 2, size.width / 2, 0f)
-                                }, bark, style = Stroke((if (m.expense > 0) 2.4.dp else 1.4.dp).toPx(), cap = StrokeCap.Round))
-                            }
-                            if (m.expense > 0) DayBloom(n, m.expense, max * 7 / 10, n, 48.dp, Modifier.padding(bottom = tall - 24.dp))
-                            else MonthBud(n, 20.dp, Modifier.padding(bottom = tall - 6.dp))
+                            if (m.expense > 0) {
+                                Canvas(Modifier.width(14.dp).height(SceneGeo.stem(m.expense, max).dp)) {
+                                    val lean = size.width * if (n % 2 == 0) 0.3f else -0.3f
+                                    drawPath(Path().apply {
+                                        moveTo(size.width / 2, size.height)
+                                        quadraticTo(size.width / 2 + lean, size.height / 2, size.width / 2, 0f)
+                                    }, bark, style = Stroke(2.4.dp.toPx(), cap = StrokeCap.Round))
+                                }
+                                DayBloom(n, m.expense, max * 7 / 10, n, 48.dp, Modifier.padding(bottom = SceneGeo.lift(m.expense, max).dp))
+                            } else MonthBud(n, 30.dp)
                         }
                         Text("${n}월", style = MaterialTheme.typography.labelMedium, color = if (m.future) P.c.inkFaint else P.c.inkSoft)
                         Text(if (m.expense > 0) Fmt.cell(m.expense) else "", style = MaterialTheme.typography.labelMedium.merge(Money), color = P.c.ink, maxLines = 1)

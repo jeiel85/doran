@@ -73,7 +73,8 @@ fun StatsScreen(nav: Nav) {
     val byMember = Stats.byMember(entries, kind, s)
     val top = Stats.topMerchants(entries)
 
-    LazyColumn(Modifier.fillMaxSize().skyWash(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = navBarBottom(120.dp))) {
+    val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= WIDE
+    LazyColumn(Modifier.fillMaxSize().skyWash(), contentPadding = PaddingValues(start = pageSide(20.dp, 920.dp), end = pageSide(20.dp, 920.dp), bottom = navBarBottom(120.dp))) {
         item {
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { offset++ }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "이전", tint = P.c.ink) }
@@ -88,36 +89,48 @@ fun StatsScreen(nav: Nav) {
         }
         item {
             SoftCard {
-                Box(Modifier.fillMaxWidth().height(280.dp), contentAlignment = Alignment.Center) {
-                    TreeRings(cats.take(chartColors.size).mapIndexed { i, (_, v) -> chartColors[i] to v }, Modifier.size(272.dp)) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(if (kind == Kind.EXPENSE) "쓴 돈" else "번 돈", style = MaterialTheme.typography.bodySmall, color = P.c.inkSoft)
-                            Text(Fmt.won(total), style = MaterialTheme.typography.titleLarge.merge(Money), color = P.c.ink)
-                            if (prevTotal > 0) {
-                                val diff = total - prevTotal
-                                Text((if (diff >= 0) "지난달보다 +" else "지난달보다 -") + Fmt.compact(kotlin.math.abs(diff)),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if ((diff > 0) == (kind == Kind.EXPENSE)) P.c.expense else P.c.pine)
+                val rings: @Composable (Modifier) -> Unit = { m ->
+                    Box(m.height(280.dp), contentAlignment = Alignment.Center) {
+                        TreeRings(cats.take(chartColors.size).mapIndexed { i, (_, v) -> chartColors[i] to v }, Modifier.size(272.dp)) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(if (kind == Kind.EXPENSE) "쓴 돈" else "번 돈", style = MaterialTheme.typography.bodySmall, color = P.c.inkSoft)
+                                Text(Fmt.won(total), style = MaterialTheme.typography.titleLarge.merge(Money), color = P.c.ink)
+                                if (prevTotal > 0) {
+                                    val diff = total - prevTotal
+                                    Text((if (diff >= 0) "지난달보다 +" else "지난달보다 -") + Fmt.compact(kotlin.math.abs(diff)),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if ((diff > 0) == (kind == Kind.EXPENSE)) P.c.expense else P.c.pine)
+                                }
                             }
                         }
                     }
                 }
-                Spacer(Modifier.height(10.dp))
-                if (cats.isEmpty()) Text("이 달 내역이 없어요", style = MaterialTheme.typography.bodyMedium, color = P.c.inkSoft)
-                cats.forEachIndexed { i, (cid, v) ->
-                    val cat = s.category(cid)
-                    Row(Modifier.fillMaxWidth().clip(leaf(12.dp))
-                        .clickable { nav.go(Route.CategoryTxns(cid, p.label.toString())) }.padding(vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(10.dp).clip(CircleShape).background(chartColors.getOrElse(i) { P.c.inkFaint }))
-                        Spacer(Modifier.width(10.dp))
-                        CatTile(cat?.icon, 34.dp)
-                        Spacer(Modifier.width(10.dp))
-                        Text(cat?.name ?: "기타", style = MaterialTheme.typography.titleSmall, color = P.c.ink, modifier = Modifier.weight(1f))
-                        Text("${(v * 100f / total.coerceAtLeast(1)).roundToInt()}%", style = MaterialTheme.typography.bodySmall, color = P.c.inkFaint)
-                        Spacer(Modifier.width(10.dp))
-                        Text(Fmt.won(v), style = MaterialTheme.typography.titleSmall.merge(Money), color = P.c.ink)
+                val list: @Composable () -> Unit = {
+                    if (cats.isEmpty()) Text("이 달 내역이 없어요", style = MaterialTheme.typography.bodyMedium, color = P.c.inkSoft)
+                    cats.forEachIndexed { i, (cid, v) ->
+                        val cat = s.category(cid)
+                        Row(Modifier.fillMaxWidth().clip(leaf(12.dp))
+                            .clickable { nav.go(Route.CategoryTxns(cid, p.label.toString())) }.padding(vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(10.dp).clip(CircleShape).background(chartColors.getOrElse(i) { P.c.inkFaint }))
+                            Spacer(Modifier.width(10.dp))
+                            CatTile(cat?.icon, 34.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Text(cat?.name ?: "기타", style = MaterialTheme.typography.titleSmall, color = P.c.ink, modifier = Modifier.weight(1f))
+                            Text("${(v * 100f / total.coerceAtLeast(1)).roundToInt()}%", style = MaterialTheme.typography.bodySmall, color = P.c.inkFaint)
+                            Spacer(Modifier.width(10.dp))
+                            Text(Fmt.won(v), style = MaterialTheme.typography.titleSmall.merge(Money), color = P.c.ink)
+                        }
                     }
+                }
+                if (wide) Row(verticalAlignment = Alignment.CenterVertically) {
+                    rings(Modifier.width(300.dp))
+                    Spacer(Modifier.width(24.dp))
+                    Column(Modifier.weight(1f)) { list() }
+                } else {
+                    rings(Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(10.dp))
+                    list()
                 }
             }
         }

@@ -72,4 +72,15 @@ class SceneTest {
     @Test fun everyMemberHasAPlace() {
         for (n in 0..6) SceneGeo.perches(n).let { p -> assertEquals(n, p.size); assertEquals(n, p.map { it.x }.distinct().size) }
     }
+
+    /** 가장 많은 달에 견줘 아주 조금 쓴 달이 있어도 꽃의 여백이 음수가 되지 않습니다(음수면 연간 결산이 꺼집니다). */
+    @Test
+    fun aMonthWithLittleSpendingStaysOnTheGround() {
+        for (spent in listOf(0L, 1L, 100_000L, 128_000L, 130_000L, 500_000L, 1_000_000L)) {
+            assertTrue("$spent", SceneGeo.lift(spent, 1_000_000) >= 0f)
+        }
+        assertEquals(0f, SceneGeo.lift(100_000, 1_000_000), 0.001f)
+        assertEquals(54f, SceneGeo.lift(1_000_000, 1_000_000), 0.001f)
+        assertEquals(0f, SceneGeo.lift(0, 0), 0.001f)
+    }
 }

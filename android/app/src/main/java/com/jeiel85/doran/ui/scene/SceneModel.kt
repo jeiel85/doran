@@ -139,6 +139,12 @@ object SceneGeo {
         return (ux / l).toFloat() to (uy / l).toFloat()
     }
 
+    /** 연간 결산에서 그 달 꽃대의 높이(dp). 가장 많이 쓴 달이 78입니다. */
+    fun stem(spent: Long, max: Long): Float = 16f + 62f * (spent.toFloat() / max.coerceAtLeast(1)).coerceIn(0f, 1f)
+
+    /** 꽃대 끝에 얹힌 꽃의 아래 여백(dp). 조금 쓴 달은 꽃대가 꽃보다 짧으므로 음수가 되지 않게 바닥에 둡니다. */
+    fun lift(spent: Long, max: Long): Float = (stem(spent, max) - 24f).coerceAtLeast(0f)
+
     /** 꽃 시트에서 고를 칸(열, 줄)과 크기 배율. */
     fun cell(day: SceneDay, past: Boolean, ref: Long, i: Int): Triple<Int, Int, Float> = when {
         !past -> if (day.planned) Triple(2, 1, 0.74f) else Triple(2, 2, 0.9f)

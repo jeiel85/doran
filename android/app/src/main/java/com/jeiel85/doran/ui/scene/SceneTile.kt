@@ -90,9 +90,9 @@ fun DayBloom(month: Int, spent: Long, ref: Long, day: Int, max: Dp, modifier: Mo
     SceneTile(SceneArt.flowerRes(month), 212, col, row, max * (0.5f + 0.5f * (SceneGeo.bloom(spent, ref) / 1.2f)), modifier, zoom = 1.3f)
 }
 
-/** 아직 피지 않은 달의 봉오리. */
+/** 아직 피지 않은 달의 봉오리. 그림 칸의 아래쪽 가운데에 작게 그려져 있어 그 자리만 키웁니다. */
 @Composable
 fun MonthBud(month: Int, size: Dp, modifier: Modifier = Modifier) {
     val (col, row, _) = SceneGeo.cell(SceneDay(0, 0, false), false, 1, month)
-    SceneTile(SceneArt.flowerRes(month), 212, col, row, size, modifier, zoom = 1.3f)
+    SceneTile(SceneArt.flowerRes(month), 212, col, row, size, modifier, zoom = 3.6f, dy = -1.22f)
 }

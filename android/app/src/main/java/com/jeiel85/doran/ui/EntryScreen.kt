@@ -269,7 +269,7 @@ fun EntryScreen(route: Route.Entry, nav: Nav) {
             }) { Icon(Icons.Rounded.ContentPaste, "복사한 문자로 채우기", tint = P.c.ink) }
             if (original != null) IconButton(onClick = { picker = "delete" }) { Icon(Icons.Rounded.DeleteOutline, "지우기", tint = P.c.danger) }
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = pageSide(20.dp))) {
             Segmented(listOf("지출", "수입", "이체"), kind.ordinal) { kind = Kind.entries[it]; if (!touchedCategory) categoryId = null }
             Spacer(Modifier.height(12.dp))
             // 날짜는 맨 위에 둡니다. 새로 쓸 때는 키패드가 아래 '날짜' 줄을 가려, 어느 날로 저장되는지 모른 채 기록하게 됐어요.
@@ -562,7 +562,7 @@ fun EntryScreen(route: Route.Entry, nav: Nav) {
                 onDone = { calc = calc.equals(); keypad = false },
             )
         }
-        Column(Modifier.fillMaxWidth().background(P.c.bg).navigationBarsPadding().padding(horizontal = 20.dp, vertical = 10.dp)) {
+        Column(Modifier.fillMaxWidth().background(P.c.bg).navigationBarsPadding().padding(horizontal = pageSide(20.dp), vertical = 10.dp)) {
             if (savedInRow > 0) Text("방금 ${savedInRow}건 기록했어요 · 같은 날로 이어서 써요", style = MaterialTheme.typography.bodySmall,
                 color = P.c.pine, modifier = Modifier.padding(bottom = 6.dp).semantics { liveRegion = LiveRegionMode.Polite })
             if (original == null) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {

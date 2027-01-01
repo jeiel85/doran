@@ -71,7 +71,7 @@ fun AssetsScreen(nav: Nav) {
     val mineSum = mineAll.filter { !it.hidden }.sumOf { it.p.balance ?: 0L }
     val withMine = settings.assetsWithMine && mineAll.any { !it.hidden }
 
-    LazyColumn(Modifier.fillMaxSize().skyWash(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = navBarBottom(120.dp))) {
+    LazyColumn(Modifier.fillMaxSize().skyWash(), contentPadding = PaddingValues(start = pageSide(20.dp), end = pageSide(20.dp), bottom = navBarBottom(120.dp))) {
         item {
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 8.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("자산", style = MaterialTheme.typography.headlineSmall, color = P.c.ink, modifier = Modifier.weight(1f))

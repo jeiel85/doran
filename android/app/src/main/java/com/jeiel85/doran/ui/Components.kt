@@ -69,6 +69,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.painterResource
@@ -520,6 +521,10 @@ fun Modifier.skyWash(height: Dp = 260.dp): Modifier {
 /** 넓은 화면(태블릿)에서 글 줄이 너무 길어지지 않게 가운데로 모읍니다. */
 fun Modifier.readable(max: Dp = 720.dp): Modifier = this.fillMaxWidth().then(Modifier.widthIn(max = max))
 
+/** 스크롤 목록의 옆 여백. 넓은 화면에서는 본문이 [max]보다 넓어지지 않게 옆을 비워, 이름과 금액이 멀리 떨어지지 않습니다. */
+@Composable
+fun pageSide(base: Dp, max: Dp = 720.dp): Dp = maxOf(base, (LocalConfiguration.current.screenWidthDp.dp - max) / 2)
+
 /** 폰 하단 내비게이션 바(3버튼·제스처 막대) 높이에 [extra]를 더한 값. 스크롤 목록의 아래 여백에 씁니다. */
 @Composable
 fun navBarBottom(extra: Dp): Dp = extra + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -540,9 +545,9 @@ fun SubScreen(
             actions()
         }
         // 아래 버튼 칸이 없으면 목록 끝이 폰의 뒤로·홈·최근 앱 버튼 뒤로 숨지 않게 그 높이만큼 더 띄웁니다.
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp,
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = pageSide(20.dp), end = pageSide(20.dp),
             bottom = if (bottom == null) navBarBottom(32.dp) else 32.dp), content = content)
-        if (bottom != null) Box(Modifier.fillMaxWidth().background(P.c.bg).navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp)) { bottom() }
+        if (bottom != null) Box(Modifier.fillMaxWidth().background(P.c.bg).navigationBarsPadding().padding(horizontal = pageSide(20.dp), vertical = 12.dp)) { bottom() }
     }
 }
 

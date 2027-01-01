@@ -403,6 +403,12 @@ fun HomeScreen(nav: Nav) {
 /** 이 너비(dp)부터 홈을 두 칸(왼쪽 하늘, 오른쪽 목록)으로 나눕니다. */
 const val WIDE = 840
 
+/** 두 칸으로 나뉜 넓은 화면에서는 장면이 아래 막대에 가리지 않는 높이까지만 커집니다. 폰에서는 폭에 맞춥니다. */
+@Composable
+private fun sceneRoom(): Modifier = androidx.compose.ui.platform.LocalConfiguration.current.let { c ->
+    if (c.screenWidthDp < WIDE) Modifier else Modifier.heightIn(max = (c.screenHeightDp - 330).coerceAtLeast(260).dp)
+}
+
 /** 상태 표시줄 자리의 바탕색 띠. 하늘이 맨 위까지 이어지는 화면은 띠를 걷습니다. */
 object TopStrip { var open by mutableStateOf(false) }
 
@@ -463,6 +469,7 @@ private fun FamilySky(
         note = { i -> dayNote(p.start.plusDays(i.toLong()), today, byDay, entries.count { !it.allowanceSummary && it.counted && Fmt.date(it.txn.at) == p.start.plusDays(i.toLong()) },
             ahead.filter { it.second == p.start.plusDays(i.toLong()) }.map { it.first.name to it.first.amount }) },
         onOpen = { i -> nav.ledger.calendar = true; nav.ledger.show(p.start.plusDays(i.toLong())); nav.tab = Tab.LEDGER },
+        modifier = sceneRoom(),
         fallback = { if (budget > 0) Box(Modifier.padding(horizontal = 24.dp, vertical = 16.dp)) { BudgetGauge(b, P.c.butter) } },
     )
     Column(Modifier.padding(horizontal = 24.dp)) {
@@ -638,7 +645,7 @@ private fun SenderHome(nav: Nav) {
     val context = LocalContext.current
     val tick = rememberResumeTick()
     val captureOn = remember(tick) { CaptureService.isEnabled(context) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = navBarBottom(120.dp))) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = pageSide(20.dp), end = pageSide(20.dp), bottom = navBarBottom(120.dp))) {
         item {
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 8.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("둥지 · 보내기", style = MaterialTheme.typography.headlineSmall, color = P.c.ink, modifier = Modifier.weight(1f))
@@ -707,6 +714,7 @@ private fun AllowanceSky(s: com.jeiel85.doran.data.LedgerState, me: com.jeiel85.
         summary = "내 용돈 그림. 남은 용돈 ${Fmt.won(left)}, 다음 용돈까지 ${daysLeft}일.",
         note = { i -> ap.start.plusDays(i.toLong()).let { d -> dayNote(d, today, byDay, txns.count { Fmt.date(it.at) == d }, emptyList()) } },
         onOpen = { nav.go(Route.Allowance) },
+        modifier = sceneRoom(),
         fallback = { Box(Modifier.padding(horizontal = 24.dp, vertical = 16.dp)) { Progress(spent.toFloat() / me.allowance.coerceAtLeast(1), P.c.butter) } })
     Column(Modifier.padding(horizontal = 24.dp)) {
         Facts(listOf(
