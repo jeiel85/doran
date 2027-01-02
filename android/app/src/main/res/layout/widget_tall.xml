@@ -1,61 +1,147 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 위아래로 긴 칸: 위에 글, 아래에 달과 가지 -->
+<!-- 위아래로 긴 칸: 홈의 초록 판과 같은 차례 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/w_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg"
     android:orientation="vertical"
-    android:paddingTop="14dp">
+    android:paddingStart="18dp"
+    android:paddingTop="12dp"
+    android:paddingEnd="18dp"
+    android:paddingBottom="16dp">
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:paddingStart="18dp"
-        android:paddingEnd="18dp">
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
-        <TextView
-            android:id="@+id/w_title"
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:maxLines="1"
-            android:text="@string/widget_label"
-            android:textColor="@color/widget_soft"
-            android:textSize="12sp" />
+            android:layout_weight="1"
+            android:orientation="vertical">
 
-        <TextView
-            android:id="@+id/w_amount"
-            android:layout_width="match_parent"
-            android:layout_height="42dp"
-            android:autoSizeMaxTextSize="32sp"
-            android:autoSizeMinTextSize="12sp"
-            android:autoSizeTextType="uniform"
-            android:fontFeatureSettings="tnum"
-            android:gravity="center_vertical"
-            android:maxLines="1"
-            android:text="0원"
-            android:textColor="@color/widget_ink"
-            android:textStyle="bold" />
+            <TextView
+                android:id="@+id/w_title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:maxLines="1"
+                android:text="@string/widget_label"
+                android:textColor="@color/widget_soft"
+                android:textSize="12sp" />
 
-        <TextView
-            android:id="@+id/w_sub"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text=""
-            android:textColor="@color/widget_soft"
-            android:textSize="12sp" />
+            <TextView
+                android:id="@+id/w_amount"
+                android:layout_width="match_parent"
+                android:layout_height="42dp"
+                android:autoSizeMaxTextSize="32sp"
+                android:autoSizeMinTextSize="12sp"
+                android:autoSizeTextType="uniform"
+                android:fontFeatureSettings="tnum"
+                android:gravity="center_vertical"
+                android:maxLines="1"
+                android:text="0원"
+                android:textColor="@color/widget_ink"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <ImageView
+            android:layout_width="84dp"
+            android:layout_height="84dp"
+            android:layout_marginStart="10dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/art_coin" />
     </LinearLayout>
 
-    <ImageView
-        android:id="@+id/w_scene"
+    <ProgressBar
+        android:id="@+id/w_progress"
+        style="@android:style/Widget.ProgressBar.Horizontal"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_marginTop="2dp"
-        android:layout_weight="1"
-        android:importantForAccessibility="no"
-        android:scaleType="fitEnd" />
+        android:layout_height="12dp"
+        android:layout_marginTop="8dp"
+        android:max="1000"
+        android:progressDrawable="@drawable/widget_progress" />
+
+    <LinearLayout
+        android:id="@+id/w_numbers"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1.25"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/w_left_label"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:maxLines="1"
+                android:text="더 쓸 수 있는 돈"
+                android:textColor="@color/widget_soft"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/w_left"
+                android:layout_width="match_parent"
+                android:layout_height="26dp"
+                android:autoSizeMaxTextSize="18sp"
+                android:autoSizeMinTextSize="11sp"
+                android:autoSizeTextType="uniform"
+                android:fontFeatureSettings="tnum"
+                android:gravity="center_vertical"
+                android:maxLines="1"
+                android:text=""
+                android:textColor="@color/widget_ink"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/w_day_label"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="end"
+                android:maxLines="1"
+                android:text="하루에"
+                android:textColor="@color/widget_soft"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/w_day"
+                android:layout_width="match_parent"
+                android:layout_height="26dp"
+                android:autoSizeMaxTextSize="18sp"
+                android:autoSizeMinTextSize="11sp"
+                android:autoSizeTextType="uniform"
+                android:fontFeatureSettings="tnum"
+                android:gravity="center_vertical|end"
+                android:maxLines="1"
+                android:text=""
+                android:textColor="@color/widget_ink"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/w_sub"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:text=""
+        android:textColor="@color/widget_soft"
+        android:textSize="12sp" />
 </LinearLayout>

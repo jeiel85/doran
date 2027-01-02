@@ -505,6 +505,15 @@ object Stats {
         }.sortedWith(compareBy({ it.second }, { it.first.name }))
     }
 
+    /** 달력에서 가장 진한 칸이 되는 금액. 월세 한 번에 나머지 날이 다 옅어지지 않게 가장 큰 날 대신 위쪽(80%) 날을 씁니다. 웹의 heatRef와 같은 셈. */
+    fun heatRef(spent: Collection<Long>): Long {
+        val v = spent.filter { it > 0 }.sorted()
+        return if (v.isEmpty()) 1 else v[minOf(v.size - 1, v.size * 8 / 10)]
+    }
+
+    /** 그날 쓴 만큼 진한 정도(살구색 알파). 안 쓴 날은 0. */
+    fun heat(spent: Long, ref: Long): Float = if (spent <= 0) 0f else (spent.toDouble() / ref.coerceAtLeast(1)).coerceAtMost(1.0).toFloat() * 0.42f + 0.06f
+
     /**
      * 예산 게이지의 세 몫: 쓴 돈 · 앞으로 나갈 고정지출([reserved]) · 마음대로 쓸 수 있는 돈([free]).
      * 하루 쓸 수 있는 돈은 고정지출 몫을 뺀 뒤 남은 날로 나눕니다(전에는 빼지 않아 실제보다 넉넉하게 보였어요).
@@ -513,6 +522,13 @@ object Stats {
         val left get() = budget - spent
         val free get() = left - reserved
         fun perDay(daysLeft: Int): Long = if (free > 0) free / daysLeft.coerceAtLeast(1) else 0
+
+        /** 예산 막대에서 쓴 몫과 그 뒤에 이을 나갈 고정지출 몫(0~1). 둘을 더해 1을 넘지 않고, 남는 자리가 [free]의 몫입니다. 웹의 budgetShares와 같은 셈. */
+        fun shares(): Pair<Float, Float> {
+            if (budget <= 0) return 0f to 0f
+            val out = (spent.toDouble() / budget).coerceIn(0.0, 1.0)
+            return out.toFloat() to (reserved.toDouble() / budget).coerceIn(0.0, 1 - out).toFloat()
+        }
     }
 
     /**

@@ -8,6 +8,6 @@
     android:updatePeriodMillis="3600000"
     android:initialLayout="@layout/widget_summary"
     android:previewLayout="@layout/widget_preview"
-    android:previewImage="@drawable/widget_scene"
+    android:previewImage="@mipmap/ic_launcher"
     android:description="@string/widget_desc"
     android:widgetCategory="home_screen" />

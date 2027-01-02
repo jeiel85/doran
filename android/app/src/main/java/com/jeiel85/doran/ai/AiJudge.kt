@@ -28,7 +28,7 @@ enum class AiKind(val code: String, val label: String) {
     }
 }
 
-/** 판정을 물을 곳. 키는 사용자가 넣은 것만 씁니다(둥지 서버를 거치지 않음). */
+/** 판정을 물을 곳. 키는 사용자가 넣은 것만 씁니다(도너디 서버를 거치지 않음). */
 enum class AiProvider(val code: String, val label: String, val company: String, val defaultModel: String) {
     OPENAI("openai", "ChatGPT", "OpenAI", "gpt-6.2-astra"),
     CLAUDE("claude", "Claude", "Anthropic", "claude-opus-5-5");

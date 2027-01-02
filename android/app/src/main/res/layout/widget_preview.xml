@@ -7,12 +7,15 @@
     android:background="@drawable/widget_bg"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingStart="18dp">
+    android:paddingStart="18dp"
+    android:paddingTop="10dp"
+    android:paddingEnd="14dp"
+    android:paddingBottom="10dp">
 
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_weight="46"
+        android:layout_weight="1"
         android:orientation="vertical">
 
         <TextView
@@ -27,8 +30,8 @@
         <TextView
             android:id="@+id/w_amount"
             android:layout_width="match_parent"
-            android:layout_height="38dp"
-            android:autoSizeMaxTextSize="28sp"
+            android:layout_height="36dp"
+            android:autoSizeMaxTextSize="27sp"
             android:autoSizeMinTextSize="12sp"
             android:autoSizeTextType="uniform"
             android:fontFeatureSettings="tnum"
@@ -38,25 +41,33 @@
             android:textColor="@color/widget_ink"
             android:textStyle="bold" />
 
+        <ProgressBar
+            android:id="@+id/w_progress"
+            style="@android:style/Widget.ProgressBar.Horizontal"
+            android:layout_width="match_parent"
+            android:layout_height="9dp"
+            android:layout_marginTop="4dp"
+            android:max="1000"
+            android:progress="329"
+            android:secondaryProgress="427"
+            android:progressDrawable="@drawable/widget_progress" />
+
         <TextView
             android:id="@+id/w_sub"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
+            android:layout_marginTop="5dp"
             android:ellipsize="end"
-            android:maxLines="3"
+            android:maxLines="2"
             android:text="1,433,400원 더 쓸 수 있어요"
             android:textColor="@color/widget_soft"
             android:textSize="12sp" />
     </LinearLayout>
 
     <ImageView
-        android:id="@+id/w_scene"
-        android:layout_width="0dp"
-        android:layout_height="match_parent"
-        android:layout_marginTop="6dp"
-        android:layout_weight="54"
+        android:layout_width="84dp"
+        android:layout_height="84dp"
+        android:layout_marginStart="12dp"
         android:importantForAccessibility="no"
-        android:scaleType="fitEnd"
-        android:src="@drawable/widget_scene" />
+        android:src="@drawable/art_coin" />
 </LinearLayout>

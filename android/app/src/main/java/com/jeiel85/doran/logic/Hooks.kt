@@ -79,7 +79,7 @@ object Hooks {
             val added = after.newWebDevicesSince(Member.from(c.id, c.before))
             if (added.isEmpty()) continue
             Notifier.system(context, 5003, "${after.name}님의 PC가 연결됐어요",
-                "둥지 PC에서 가계부를 볼 수 있어요. 내가 연결한 게 아니라면 가족 화면에서 내보내세요")
+                "도너디 PC에서 가계부를 볼 수 있어요. 내가 연결한 게 아니라면 가족 화면에서 내보내세요")
         }
     }
 

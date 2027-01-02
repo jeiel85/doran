@@ -1,9 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="sky">#FF021519</color>
-    <color name="widget_top">#FF021519</color>
-    <color name="widget_mid">#FF06292D</color>
-    <color name="widget_glow">#FF0E4446</color>
-    <color name="widget_ink">#FFEAF4EF</color>
-    <color name="widget_soft">#FFB4CFCA</color>
+    <color name="widget_top">#FF276953</color>
+    <color name="widget_bottom">#FF17443A</color>
 </resources>

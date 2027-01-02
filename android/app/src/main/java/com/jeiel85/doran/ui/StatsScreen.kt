@@ -77,13 +77,13 @@ fun StatsScreen(nav: Nav) {
     val top = Stats.topMerchants(entries)
 
     val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= WIDE
-    LazyColumn(Modifier.fillMaxSize().skyWash(), contentPadding = PaddingValues(start = pageSide(20.dp, 920.dp), end = pageSide(20.dp, 920.dp), bottom = navBarBottom(DOCK + MIST))) {
+    val roomy = roomyRow() // 작은 폰에서 큰 글꼴이면 단추와 금액을 다음 줄로 내립니다.
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = pageSide(20.dp, 920.dp), end = pageSide(20.dp, 920.dp), bottom = navBarBottom(DOCK + MIST))) {
         item {
             val tools: @Composable () -> Unit = {
                 androidx.compose.material3.TextButton(onClick = { nav.go(Route.YearReport(p.label.year)) }) { Text("연간", color = P.c.pine) }
                 Segmented(listOf("지출", "수입"), mode) { mode = it }
             }
-            val roomy = skyColumns() == 3 // 작은 폰에서 큰 글꼴이면 단추를 다음 줄로 내립니다.
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { offset++ }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "이전", tint = P.c.ink) }
                 Text(Fmt.month(p.label), style = MaterialTheme.typography.titleLarge, color = P.c.ink)
@@ -96,12 +96,13 @@ fun StatsScreen(nav: Nav) {
             if (!roomy) Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) { tools() }
         }
         item {
+            Spacer(Modifier.height(10.dp))
             SoftCard {
                 val rings: @Composable (Modifier) -> Unit = { m ->
-                    Box(m.height(280.dp), contentAlignment = Alignment.Center) {
-                        TreeRings(cats.take(chartColors.size).mapIndexed { i, (_, v) -> chartColors[i] to v }, Modifier.size(272.dp)) {
-                            // 나이테 안쪽 지름(152dp)에 맞춰 줄입니다. 금액이 색 위로 넘어가지 않게.
-                            Column(Modifier.width(136.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(m.height(246.dp), contentAlignment = Alignment.Center) {
+                        Donut(cats.take(chartColors.size).mapIndexed { i, (_, v) -> chartColors[i] to v }, Modifier.size(236.dp)) {
+                            // 도넛 안쪽 지름(176dp)에 맞춰 줄입니다. 금액이 색 위로 넘어가지 않게.
+                            Column(Modifier.width(150.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(if (kind == Kind.EXPENSE) "쓴 돈" else "번 돈", style = MaterialTheme.typography.bodySmall, color = P.c.inkSoft)
                                 FitText(Fmt.won(total), MaterialTheme.typography.titleLarge.merge(Money), P.c.ink, textAlign = TextAlign.Center)
                                 if (prevTotal > 0) {
@@ -118,21 +119,24 @@ fun StatsScreen(nav: Nav) {
                     if (cats.isEmpty()) Text("이 달 내역이 없어요", style = MaterialTheme.typography.bodyMedium, color = P.c.inkSoft)
                     cats.forEachIndexed { i, (cid, v) ->
                         val cat = s.category(cid)
-                        Row(Modifier.fillMaxWidth().clip(leaf(12.dp))
+                        Row(Modifier.fillMaxWidth().clip(rounded(12.dp))
                             .clickable { nav.go(Route.CategoryTxns(cid, p.label.toString())) }.padding(vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(10.dp).clip(CircleShape).background(chartColors.getOrElse(i) { P.c.inkFaint }))
                             Spacer(Modifier.width(10.dp))
                             CatTile(cat?.icon, 34.dp)
                             Spacer(Modifier.width(10.dp))
-                            Text(cat?.name ?: "기타", style = MaterialTheme.typography.titleSmall, color = P.c.ink, modifier = Modifier.weight(1f))
+                            val amount: @Composable () -> Unit = { Text(Fmt.won(v), style = MaterialTheme.typography.titleSmall.merge(Money), color = P.c.ink) }
+                            Column(Modifier.weight(1f)) {
+                                Text(cat?.name ?: "기타", style = MaterialTheme.typography.titleSmall, color = P.c.ink)
+                                if (!roomy) amount()
+                            }
                             Text("${(v * 100f / total.coerceAtLeast(1)).roundToInt()}%", style = MaterialTheme.typography.bodySmall, color = P.c.inkFaint)
-                            Spacer(Modifier.width(10.dp))
-                            Text(Fmt.won(v), style = MaterialTheme.typography.titleSmall.merge(Money), color = P.c.ink)
+                            if (roomy) { Spacer(Modifier.width(10.dp)); amount() }
                         }
                     }
                 }
-                if (wide) Row(verticalAlignment = Alignment.CenterVertically) {
+                if (wide) Row(verticalAlignment = Alignment.Top) { // 목록이 길어도 원그래프가 첫 화면에 보이게 위에 둡니다.
                     rings(Modifier.width(300.dp))
                     Spacer(Modifier.width(24.dp))
                     Column(Modifier.weight(1f)) { list() }

@@ -40,7 +40,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
-import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PieChart
@@ -56,7 +56,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -116,7 +115,7 @@ sealed interface Route {
 }
 
 enum class Tab(val label: String, val icon: ImageVector) {
-    HOME("홈", TabIcons.Nest), LEDGER("내역", TabIcons.Twig), STATS("통계", TabIcons.Rings), ASSETS("자산", TabIcons.Acorn)
+    HOME("홈", Icons.Rounded.Home), LEDGER("내역", Icons.Rounded.CalendarToday), STATS("통계", Icons.Rounded.PieChart), ASSETS("자산", Icons.Rounded.AccountBalanceWallet)
 }
 
 class Nav {
@@ -171,10 +170,10 @@ class MainActivity : FragmentActivity() {
                     if (!locked && id.onboarded) UndoBar(Modifier.align(Alignment.BottomCenter).padding(bottom = navBarBottom(96.dp)))
                     // 화면은 시스템 바 밑까지 그려지므로(edge-to-edge) 스크롤한 내용이 위 상태 표시줄·아래 뒤로/홈/최근 앱 버튼과
                     // 겹쳐 보이지 않게 그 자리에 배경색 띠를 덮습니다. 제스처 탐색이면 아래 띠는 얇은 막대 높이만큼만 생깁니다.
-                    // 하늘이 맨 위까지 이어지는 화면에서는 위 띠를 걷습니다([TopStrip]).
-                    if (!TopStrip.open) Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).clipToBounds().background(P.c.bg).skyWash())
-                    // 아래는 안개처럼 풀어 떠 있는 막대 밑이 끊겨 보이지 않게 합니다. 버튼 자리는 거의 다 덮습니다.
-                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsBottomHeight(WindowInsets.navigationBars)
+                    Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(P.c.bg))
+                    // 아래는 옅게 풀어 떠 있는 막대 밑이 끊겨 보이지 않게 합니다. 버튼 자리는 거의 다 덮습니다.
+                    // 내역 쓰기는 자판 판이 화면 끝까지 이어지며 그 자리를 스스로 비웁니다.
+                    if (locked || nav.top !is Route.Entry) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsBottomHeight(WindowInsets.navigationBars)
                         .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(P.c.bg.copy(alpha = 0.55f), P.c.bg.copy(alpha = 0.96f)))))
                 }
             }
@@ -240,7 +239,7 @@ class MainActivity : FragmentActivity() {
         val prompt = BiometricPrompt(this, ContextCompat.getMainExecutor(this), object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) { locked = false }
         })
-        val info = BiometricPrompt.PromptInfo.Builder().setTitle("둥지 열기").setSubtitle("가계부를 보려면 잠금을 풀어 주세요")
+        val info = BiometricPrompt.PromptInfo.Builder().setTitle("도너디 열기").setSubtitle("가계부를 보려면 잠금을 풀어 주세요")
             .setAllowedAuthenticators(authenticators).build()
         runCatching { prompt.authenticate(info) }.onFailure {
             // 폰에 화면 잠금이 아예 없으면 잠글 수 없으므로 잠금을 끕니다(설정 화면에서 안내).
@@ -252,13 +251,14 @@ class MainActivity : FragmentActivity() {
 
 @Composable
 private fun LockScreen(onUnlock: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(skyBrush()).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Image(painterResource(R.drawable.art_nest), null, Modifier.size(140.dp))
-        Text("둥지", style = MaterialTheme.typography.headlineSmall, color = P.c.ink)
+    Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Image(painterResource(R.drawable.art_coin), null, Modifier.size(140.dp))
+        Spacer(Modifier.height(14.dp))
+        Text("도너디", style = MaterialTheme.typography.headlineSmall, color = P.c.ink)
         Spacer(Modifier.height(6.dp))
         Text("우리 집 가계부가 잠겨 있어요", style = MaterialTheme.typography.bodyMedium, color = P.c.inkSoft)
         Spacer(Modifier.height(32.dp))
-        Row(Modifier.clip(leaf(18.dp)).background(P.c.pine).clickable(onClick = onUnlock).padding(horizontal = 24.dp, vertical = 14.dp),
+        Row(Modifier.clip(rounded(18.dp)).background(P.c.pine).clickable(onClick = onUnlock).padding(horizontal = 24.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.Lock, null, tint = P.c.onPine)
             Spacer(Modifier.size(8.dp))

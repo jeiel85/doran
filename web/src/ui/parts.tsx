@@ -26,6 +26,28 @@ export function CatIcon({ cat, size = 28 }: { cat?: Category; size?: number }) {
     onError={(e) => { (e.currentTarget as HTMLImageElement).src = "art/art_cat_etc.webp"; }} />;
 }
 
+/** 이름 첫 글자를 담은 동그라미(폰의 Initial). 색 번호가 없으면 회색입니다. */
+export const Initial = ({ name, color, size = 28 }: { name: string; color: number | null; size?: number }) =>
+  <span class={`initial m${(((color ?? 5) % 6) + 6) % 6}`} aria-hidden="true" style={{ width: `${size}px`, height: `${size}px`, fontSize: `${Math.round(size * 0.44)}px` }}>{[...name][0] ?? "?"}</span>;
+
+/** 카테고리 도넛. 조각 색은 옆 막대와 같은 순서입니다(c0~c9). */
+export function Donut({ values, size, children }: { values: number[]; size: number; children?: ComponentChildren }) {
+  const total = values.reduce((n, v) => n + v, 0) || 1, r = 84, len = 2 * Math.PI * r, gap = values.length > 1 ? 3 : 0;
+  let at = 0;
+  return (
+    <div class="donut" style={{ width: `${size}px`, height: `${size}px` }}>
+      <svg viewBox="0 0 200 200" aria-hidden="true">
+        {values.map((v, i) => {
+          const w = (v / total) * len, from = at;
+          at += w;
+          return w > gap && <circle key={i} class={`c${i % 10}`} cx="100" cy="100" r={r} stroke-dasharray={`${w - gap} ${len}`} stroke-dashoffset={-from} />;
+        })}
+      </svg>
+      <div class="donut-mid">{children}</div>
+    </div>
+  );
+}
+
 export function Amount({ kind, value, strike }: { kind: Kind; value: number; strike?: boolean }) {
   const sign = kind === "e" ? "-" : kind === "i" ? "+" : "";
   return <span class={`amt k-${kind}${strike ? " strike" : ""}`}>{sign}{num(value)}</span>;

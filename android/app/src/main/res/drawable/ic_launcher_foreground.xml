@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 런처 앞 그림: 지갑에서 내다보는 동전. design/make_icon.py가 만듭니다 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="432"
+    android:viewportHeight="432">
+    <group android:scaleX="0.9" android:scaleY="0.9" android:translateX="21.6" android:translateY="14.4">
+        <group android:rotation="-9" android:pivotX="208" android:pivotY="200">
+            <path android:pathData="M120,196a88,88 0 1,1 176,0a88,88 0 1,1 -176,0z">
+                <aapt:attr name="android:fillColor">
+                    <gradient android:type="linear" android:startX="120" android:startY="108" android:endX="190.4" android:endY="284">
+                        <item android:offset="0" android:color="#FFFFE08A" />
+                        <item android:offset="1" android:color="#FFFFBE3D" />
+                    </gradient>
+                </aapt:attr>
+            </path>
+            <path android:pathData="M136,196a72,72 0 1,1 144,0a72,72 0 1,1 -144,0z" android:strokeColor="#FFF0A526" android:strokeWidth="7" />
+            <path android:pathData="M143 166q9-20 28-31" android:strokeColor="#FFFFF6D8" android:strokeWidth="8" android:strokeLineCap="round" />
+            <path android:pathData="M155,190a27,27 0 1,1 54,0a27,27 0 1,1 -54,0z" android:fillColor="#FFFFF6EA" />
+            <path android:pathData="M174.9,199a15.1,15.1 0 1,1 30.2,0a15.1,15.1 0 1,1 -30.2,0z" android:fillColor="#FF23264A" />
+            <path android:pathData="M190,193.6a4.6,4.6 0 1,1 9.2,0a4.6,4.6 0 1,1 -9.2,0z" android:fillColor="#FFFFFFFF" />
+            <path android:pathData="M208,190a27,27 0 1,1 54,0a27,27 0 1,1 -54,0z" android:fillColor="#FFFFF6EA" />
+            <path android:pathData="M227.9,199a15.1,15.1 0 1,1 30.2,0a15.1,15.1 0 1,1 -30.2,0z" android:fillColor="#FF23264A" />
+            <path android:pathData="M243,193.6a4.6,4.6 0 1,1 9.2,0a4.6,4.6 0 1,1 -9.2,0z" android:fillColor="#FFFFFFFF" />
+        </group>
+        <path android:pathData="M132 262h168c10 14 34 34 34 58 0 24-20 34-50 34H148c-30 0-50-10-50-34 0-24 24-44 34-58z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="98" android:startY="262" android:endX="98" android:endY="354">
+                    <item android:offset="0" android:color="#FFFF9C6B" />
+                    <item android:offset="1" android:color="#FFF2703F" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:pathData="M124 306q4-10 13-18" android:strokeColor="#FFFFC7A6" android:strokeWidth="8" android:strokeLineCap="round" />
+        <path android:pathData="M128.5,250h175a10.5,10.5 0 0,1 10.5,10.5v0a10.5,10.5 0 0,1 -10.5,10.5h-175a10.5,10.5 0 0,1 -10.5,-10.5v0a10.5,10.5 0 0,1 10.5,-10.5z" android:fillColor="#FFFFF0DC" />
+        <path android:pathData="M189,270a14,14 0 1,1 28,0a14,14 0 1,1 -28,0z" android:fillColor="#FFFFD15C" />
+        <path android:pathData="M215,270a14,14 0 1,1 28,0a14,14 0 1,1 -28,0z" android:fillColor="#FFF7B733" />
+        <group>
+            <path android:pathData="M292 126q20 15 21 42" android:strokeColor="#FFFFD15C" android:strokeWidth="15" android:strokeLineCap="round" />
+        </group>
+    </group>
+</vector>

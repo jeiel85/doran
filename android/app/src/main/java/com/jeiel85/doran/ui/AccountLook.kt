@@ -71,7 +71,7 @@ fun IconColorPicker(icon: String, color: Int, onIcon: (String) -> Unit, onColor:
             verticalAlignment = Alignment.CenterVertically) {
             ACCOUNT_ICONS.forEach { name ->
                 val on = name == icon
-                Box(Modifier.clip(leaf(16.dp)).border(2.dp, if (on) P.c.pine else Color.Transparent, leaf(16.dp))
+                Box(Modifier.clip(rounded(16.dp)).border(2.dp, if (on) P.c.pine else Color.Transparent, rounded(16.dp))
                     .selectable(selected = on, onClick = { onIcon(name) })) {
                     CatTile(name, 48.dp, if (on) accountTint(color) else P.c.surface2)
                 }

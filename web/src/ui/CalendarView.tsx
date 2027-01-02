@@ -1,17 +1,16 @@
-/** 비주얼식 달력(D-30): 칸마다 지출 -, 수입 +, 오른쪽에 그 주 합계. 날을 누르면 그날 내역. */
-import { useMemo } from "preact/hooks";
+/** 비주얼식 달력(D-30): 칸마다 지출 -, 수입 +, 오른쪽에 그 주 합계. 많이 쓴 날일수록 칸이 진합니다(D-51). 날을 누르면 그날 내역. */
+import { useEffect, useMemo, useState } from "preact/hooks";
 import { addDays, atDay, millis, parseDay, todayDay, weekday, ymKey } from "../core/date";
 import { cell } from "../core/fmt";
-import { PC_SELF, byDay, calendarRange, entries } from "../ledger/stats";
+import { PC_SELF, byDay, calendarRange, entries, heat, heatRef } from "../ledger/stats";
 import { LedgerView } from "./LedgerView";
 import type { Ctx } from "./Main";
-import { DayBloom } from "./Scene";
-import { sizeRef } from "../scene/scene";
 
 const HEAD = ["일", "월", "화", "수", "목", "금", "토"];
 
-/** [titled]: 왼쪽에서 고른 달과 다른 달을 보여 줄 때 달 이름을 적습니다. */
-export function CalendarView({ ctx, titled, picked, setPicked }: { ctx: Ctx; titled: boolean; picked: string | null; setPicked: (d: string | null) => void }) {
+export function CalendarView({ ctx }: { ctx: Ctx }) {
+  const [picked, setPicked] = useState<string | null>(null);
+  useEffect(() => setPicked(null), [ymKey(ctx.ym)]);
   const s = ctx.engine.state;
   const [from, to] = calendarRange(ctx.ym);
   // 앞뒤 달 날짜도 흐리게 보여 주므로 달력 범위 전체를 읽고, 용돈 월 합계 줄은 그 달 1일에 둡니다(Stats.entries summaryAt).
@@ -19,8 +18,8 @@ export function CalendarView({ ctx, titled, picked, setPicked }: { ctx: Ctx; tit
     { label: ctx.ym, start: from, end: to, startMs: millis(from), endMs: millis(to), key: ymKey(ctx.ym) },
     PC_SELF, true, millis(atDay(ctx.ym, 1))), [s, from, to]);
   const days = useMemo(() => byDay(all), [all]);
-  // 꽃 크기의 기준은 그 달 날들입니다(홈의 가지와 같은 규칙).
-  const ref = useMemo(() => sizeRef([...days].filter(([d]) => parseDay(d).m === ctx.ym.m).map(([, v]) => ({ spent: v[0], income: 0, planned: false }))), [days, ctx.ym.m]);
+  // 진하기의 기준은 이 달 날들입니다(폰의 달력과 같은 규칙).
+  const ref = useMemo(() => heatRef([...days].filter(([d]) => parseDay(d).m === ctx.ym.m).map(([, v]) => v[0])), [days, ctx.ym.m]);
   const today = todayDay();
   const weeks: string[][] = [];
   for (let d = from; d < to; d = addDays(d, 7)) weeks.push([0, 1, 2, 3, 4, 5, 6].map((i) => addDays(d, i)));
@@ -28,7 +27,6 @@ export function CalendarView({ ctx, titled, picked, setPicked }: { ctx: Ctx; tit
 
   return (
     <section class="calendar">
-      {titled && <h3 class="cal-title">{ctx.ym.y}년 {ctx.ym.m}월</h3>}
       <div class="cal-grid" role="grid" aria-label={`${ctx.ym.y}년 ${ctx.ym.m}월 달력`}>
         {HEAD.map((h, i) => <div key={h} class={`cal-head w${i}`}>{h}</div>)}
         <div class="cal-head">주 합계</div>
@@ -41,9 +39,9 @@ export function CalendarView({ ctx, titled, picked, setPicked }: { ctx: Ctx; tit
                 const v = days.get(d);
                 const other = parseDay(d).m !== ctx.ym.m;
                 return (
-                  <button key={d} class={`cal-cell w${weekday(d)}${other ? " other" : ""}${d === today ? " today" : ""}${picked === d ? " on" : ""}`}
+                  <button key={d} class={`cal-cell w${weekday(d)}${other ? " other" : ""}${d === today ? " today" : ""}${picked === d ? " on" : ""}`} style={{ "--heat": `${other ? 0 : Math.round(heat(v?.[0] ?? 0, ref) * 100)}%` }}
                     onClick={() => setPicked(picked === d ? null : d)} aria-label={`${d} 지출 ${v?.[0] ?? 0}원 수입 ${v?.[1] ?? 0}원`}>
-                    <span class="cal-day"><span class="dnum">{parseDay(d).d}</span>{v && !other && <DayBloom month={ctx.ym.m} spent={v[0]} day={parseDay(d).d} sizeBase={ref} />}</span>
+                    <span class="dnum">{parseDay(d).d}</span>
                     {v && v[0] > 0 && <span class="k-e">-{cell(v[0])}</span>}
                     {v && v[1] > 0 && <span class="k-i">+{cell(v[1])}</span>}
                   </button>

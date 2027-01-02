@@ -71,7 +71,7 @@ fun AssetsScreen(nav: Nav) {
     val mineSum = mineAll.filter { !it.hidden }.sumOf { it.p.balance ?: 0L }
     val withMine = settings.assetsWithMine && mineAll.any { !it.hidden }
 
-    LazyColumn(Modifier.fillMaxSize().skyWash(), contentPadding = PaddingValues(start = pageSide(20.dp), end = pageSide(20.dp), bottom = navBarBottom(DOCK + MIST))) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = pageSide(20.dp), end = pageSide(20.dp), bottom = navBarBottom(DOCK + MIST))) {
         item {
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 8.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("자산", style = MaterialTheme.typography.headlineSmall, color = P.c.ink, modifier = Modifier.weight(1f))
@@ -84,7 +84,7 @@ fun AssetsScreen(nav: Nav) {
                 Spacer(Modifier.height(16.dp))
                 HeroStats(listOfNotNull(
                     Stat("자산", Fmt.won(worth.assets)),
-                    Stat("갚을 돈", Fmt.won(-worth.debts), P.c.expense),
+                    Stat("갚을 돈", Fmt.won(-worth.debts), OnHero.warn),
                     if (withMine) Stat("내 통장", Fmt.won(mineSum)) else null,
                 ))
             }
@@ -144,7 +144,7 @@ fun AssetsScreen(nav: Nav) {
                             if (a.anchorAt != null) add("잔액 알림 ${Fmt.relative(a.anchorAt)}")
                             if (com.jeiel85.doran.logic.Banks.outOfScope(s, a)) add("공유 범위 밖 · 알림 안 옴")
                         }.joinToString(" · ")
-                        ListRow(a.name, sub, leading = { AccountTile(a, 42.dp) }, onClick = { nav.go(Route.AccountDetail(a.id)) }) {
+                        ListRow(a.name, sub, leading = { AccountTile(a, 42.dp) }, money = true, onClick = { nav.go(Route.AccountDetail(a.id)) }) {
                             if (checkOnly) Column(horizontalAlignment = Alignment.End) {
                                 Text("이번 달", style = MaterialTheme.typography.bodySmall, color = P.c.inkSoft)
                                 Text(Fmt.won(Stats.card(s, a).monthSpent), style = MaterialTheme.typography.titleSmall.merge(Money), color = P.c.ink)
@@ -162,7 +162,7 @@ fun AssetsScreen(nav: Nav) {
             if (privates.isNotEmpty()) SoftCard(padding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
                 privates.forEach { mb ->
                     val pb = mb.p
-                    ListRow(mb.name, privateBankSub(mb), leading = { CatTile(mb.icon, 42.dp, accountTint(mb.color)) },
+                    ListRow(mb.name, privateBankSub(mb), leading = { CatTile(mb.icon, 42.dp, accountTint(mb.color)) }, money = true,
                         onClick = { nav.go(Route.PrivateBank(pb.bank)) }) {
                         Text(pb.balance?.let(Fmt::won) ?: "잔액 모름", style = MaterialTheme.typography.titleSmall.merge(Money),
                             color = if (pb.balance == null || mb.hidden) P.c.inkSoft else P.c.ink)
@@ -189,7 +189,7 @@ fun AssetsScreen(nav: Nav) {
                 }
             }
         } else item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            LazyRow(Modifier.bleed(20.dp), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(goals, key = { it.id }) { g ->
                     val saved = Stats.goalSaved(s, g)
                     SoftCard(Modifier.width(210.dp), onClick = { nav.go(Route.GoalEdit(g.id)) }) {

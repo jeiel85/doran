@@ -25,6 +25,11 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import com.jeiel85.doran.core.Fmt
 import com.jeiel85.doran.data.LedgerState
@@ -61,56 +66,63 @@ fun TxnRow(e: Entry, s: LedgerState, isNew: Boolean, showDate: Boolean = false, 
         rest =
         bits + listOfNotNull(status, if (t.private) "나만 보는 용돈" else null, if (t.receiptIds.isNotEmpty()) "영수증 있음" else null,
             if (isNew) "새 내역" else null))
+    val amount: @Composable () -> Unit = {
+        when {
+            // 승인 취소 엔티티: 원래 결제를 상쇄하는 것이라 돌아온 돈처럼 보여 줍니다(합계에는 원거래 쪽에서 반영).
+            t.isCancel -> Text("+" + Fmt.won(t.amount), style = MaterialTheme.typography.titleSmall.merge(Money), color = P.c.inkSoft)
+            t.needsReview && t.amount == 0L -> Text(t.foreign ?: "확인 필요", style = MaterialTheme.typography.titleSmall.merge(Money), color = P.c.apricot)
+            e.canceled -> Text(Fmt.won(t.amount), style = MaterialTheme.typography.titleSmall.merge(Money), color = P.c.inkFaint,
+                textDecoration = TextDecoration.LineThrough)
+            else -> Text(when (t.kind) { Kind.INCOME -> "+"; Kind.EXPENSE -> "-"; Kind.TRANSFER -> "" } + Fmt.num(e.net),
+                style = MaterialTheme.typography.titleMedium.merge(Money), color = if (t.kind == Kind.EXPENSE) P.c.ink else kindColor(t.kind, P.c), maxLines = 1)
+        }
+        when {
+            t.isCancel -> Text("승인 취소", style = MaterialTheme.typography.bodySmall, color = P.c.inkFaint)
+            e.canceled -> Text("취소됨", style = MaterialTheme.typography.bodySmall, color = P.c.inkFaint)
+            e.net != t.amount -> Text("부분 취소", style = MaterialTheme.typography.bodySmall, color = P.c.inkFaint)
+            t.cumulative != null -> Text("누적 ${Fmt.compact(t.cumulative)}", style = MaterialTheme.typography.bodySmall, color = P.c.inkFaint)
+            t.needsReview -> Text("확인 필요", style = MaterialTheme.typography.bodySmall, color = P.c.apricot)
+        }
+    }
+    // 작은 폰에서 큰 글꼴이면 가게 이름이 잘리지 않게 금액을 이름 아래로 내립니다.
+    val roomy = roomyRow()
     Row(
-        Modifier.fillMaxWidth().clip(leaf(18.dp))
+        Modifier.fillMaxWidth().clip(rounded(18.dp))
             .then(if (onClick != null) Modifier.clickable(onClickLabel = "자세히 보기", onClick = onClick) else Modifier)
             .clearAndSetSemantics { contentDescription = spoken }
             .padding(horizontal = 6.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box {
-            CatTile(icon, 46.dp)
-            if (member != null) Box(Modifier.align(Alignment.BottomEnd).padding(start = 30.dp, top = 30.dp)) {
-                Box(Modifier.size(20.dp).clip(CircleShape).background(P.c.surface).padding(2.dp)) { MemberAvatar(member, 16.dp) }
-            }
-        }
+        CatTile(icon, 48.dp)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     name,
-                    style = MaterialTheme.typography.titleSmall, color = P.c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold), color = P.c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     textDecoration = if (e.canceled) TextDecoration.LineThrough else null,
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 if (isNew) {
                     Spacer(Modifier.width(6.dp))
                     Text("NEW", style = MaterialTheme.typography.labelMedium, color = P.c.apricot,
-                        modifier = Modifier.clip(leaf(6.dp)).background(P.c.apricotSoft).padding(horizontal = 5.dp, vertical = 1.dp))
+                        modifier = Modifier.clip(rounded(6.dp)).background(P.c.apricotSoft).padding(horizontal = 5.dp, vertical = 1.dp))
                 }
                 if (t.private) { Spacer(Modifier.width(4.dp)); Icon(Icons.Rounded.Lock, "용돈", tint = P.c.inkFaint, modifier = Modifier.size(14.dp)) }
                 if (t.receiptIds.isNotEmpty()) { Spacer(Modifier.width(4.dp)); Icon(Icons.Rounded.Photo, "영수증", tint = P.c.inkFaint, modifier = Modifier.size(14.dp)) }
             }
-            Text(bits.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = P.c.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Spacer(Modifier.width(8.dp))
-        Column(horizontalAlignment = Alignment.End) {
-            when {
-                // 승인 취소 엔티티: 원래 결제를 상쇄하는 것이라 돌아온 돈처럼 보여 줍니다(합계에는 원거래 쪽에서 반영).
-                t.isCancel -> Text("+" + Fmt.won(t.amount), style = MaterialTheme.typography.titleSmall.merge(Money), color = P.c.inkSoft)
-                t.needsReview && t.amount == 0L -> Text(t.foreign ?: "확인 필요", style = MaterialTheme.typography.titleSmall.merge(Money), color = P.c.apricot)
-                e.canceled -> Text(Fmt.won(t.amount), style = MaterialTheme.typography.titleSmall.merge(Money), color = P.c.inkFaint,
-                    textDecoration = TextDecoration.LineThrough)
-                else -> Amount(e.net, t.kind, MaterialTheme.typography.titleSmall)
+            // 누가 썼는지가 먼저 보이게 이름만 그 사람 색으로 적습니다.
+            val who = memberInk(member?.color ?: 5)
+            val line = buildAnnotatedString {
+                bits.forEachIndexed { i, b ->
+                    if (i > 0) append(" · ")
+                    if (i == 0 && member != null && b == member.name) withStyle(SpanStyle(color = who, fontWeight = FontWeight.Bold)) { append(b) } else append(b)
+                }
             }
-            when {
-                t.isCancel -> Text("승인 취소", style = MaterialTheme.typography.bodySmall, color = P.c.inkFaint)
-                e.canceled -> Text("취소됨", style = MaterialTheme.typography.bodySmall, color = P.c.inkFaint)
-                e.net != t.amount -> Text("부분 취소", style = MaterialTheme.typography.bodySmall, color = P.c.inkFaint)
-                t.cumulative != null -> Text("누적 ${Fmt.compact(t.cumulative)}", style = MaterialTheme.typography.bodySmall, color = P.c.inkFaint)
-                t.needsReview -> Text("확인 필요", style = MaterialTheme.typography.bodySmall, color = P.c.apricot)
-            }
+            Text(line, style = MaterialTheme.typography.bodySmall, color = P.c.inkSoft, maxLines = if (roomy) 1 else 2, overflow = TextOverflow.Ellipsis)
+            if (!roomy) amount()
         }
+        if (roomy) { Spacer(Modifier.width(8.dp)); Column(horizontalAlignment = Alignment.End) { amount() } }
     }
 }
 
@@ -119,10 +131,11 @@ private fun txnBits(e: Entry, s: LedgerState, showDate: Boolean): List<String> {
     val t = e.txn
     val member = s.member(t.memberId)
     return buildList {
-        if (showDate) add(Fmt.date(t.at).let { "${it.monthValue}/${it.dayOfMonth}" })
-        if (e.allowanceSummary) add(if (e.counted) "세부 내역은 본인만 볼 수 있어요" else "참고 · 용돈 안에서 써서 합계에 안 더함")
+        fun day() { if (showDate) add(Fmt.date(t.at).let { "${it.monthValue}/${it.dayOfMonth}" }) }
+        if (e.allowanceSummary) { day(); add(if (e.counted) "세부 내역은 본인만 볼 수 있어요" else "참고 · 용돈 안에서 써서 합계에 안 더함") }
         else {
             member?.name?.let(::add)
+            day()
             val acc = s.account(t.accountId)
             (acc?.name ?: t.cardLabel)?.let { add(if (acc?.family == true) "$it(가족 카드)" else it) }
             val moves = com.jeiel85.doran.logic.Moves

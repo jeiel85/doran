@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -85,6 +86,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material.icons.rounded.KeyboardHide
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -243,10 +255,14 @@ fun EntryScreen(route: Route.Entry, nav: Nav) {
         else askCamera.launch(Manifest.permission.CAMERA)
     }
 
-    Column(Modifier.fillMaxSize().background(P.c.bg).skyWash().imePadding()) {
+    val title = if (route.copyOf == "paste") "붙여 넣은 내역" else if (template != null) "복제한 내역" else if (original == null) "새 내역" else "내역"
+    val kinds: @Composable () -> Unit = { Segmented(listOf("지출", "수입", "이체"), kind.ordinal) { kind = Kind.entries[it]; if (!touchedCategory) categoryId = null } }
+    // 새로 쓸 때는 종류를 제목 옆에 두어 금액이 위로 올라옵니다. 단추가 더 있거나 글자가 커서 좁으면 아래 줄로 내립니다.
+    val kindsOnTop = title == "새 내역" && roomyRow()
+    Column(Modifier.fillMaxSize().background(P.c.bg).imePadding()) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 6.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "뒤로", tint = P.c.ink) }
-            Text(if (route.copyOf == "paste") "붙여 넣은 내역" else if (template != null) "복제한 내역" else if (original == null) "새 내역" else "내역", style = MaterialTheme.typography.titleLarge, color = P.c.ink, modifier = Modifier.weight(1f))
+            Text(title, style = MaterialTheme.typography.titleLarge, color = P.c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             // 복제: 같은 자동이체가 두 번 나갔거나 장보기를 나눠 낸 것처럼, 날짜·금액만 바꿔 하나 더 쓸 때(비주얼 가계부).
             // 금액 자리만 남긴 기록(용돈으로 옮긴 가족 카드 결제)은 복제하지 않습니다.
             if (original != null && !original.personal) IconButton(onClick = { nav.copyDraft = current(); nav.back(); nav.go(Route.Entry(copyOf = original.id)) }) {
@@ -268,22 +284,24 @@ fun EntryScreen(route: Route.Entry, nav: Nav) {
                 }
             }) { Icon(Icons.Rounded.ContentPaste, "복사한 문자로 채우기", tint = P.c.ink) }
             if (original != null) IconButton(onClick = { picker = "delete" }) { Icon(Icons.Rounded.DeleteOutline, "지우기", tint = P.c.danger) }
+            if (kindsOnTop) { kinds(); Spacer(Modifier.width(8.dp)) }
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = pageSide(20.dp))) {
-            Segmented(listOf("지출", "수입", "이체"), kind.ordinal) { kind = Kind.entries[it]; if (!touchedCategory) categoryId = null }
-            Spacer(Modifier.height(12.dp))
+        // 눕힌 폰처럼 낮은 화면에서는 자판을 오른쪽에 둡니다. 위아래로 쌓으면 금액이 안 보이고 저장 단추가 납작해집니다.
+        val screen = androidx.compose.ui.platform.LocalConfiguration.current
+        val low = screen.screenHeightDp / screen.fontScale < 430 // 작은 폰에서 글꼴을 크게 쓰면 자판 줄을 낮춰 금액이 가리지 않게 합니다.
+        val beside = keypad && screen.screenHeightDp < 480 && screen.screenWidthDp >= 560
+        val form: @Composable (Modifier) -> Unit = { m -> Column(m.verticalScroll(rememberScrollState()).padding(horizontal = if (beside) 20.dp else pageSide(20.dp))) {
+            if (!kindsOnTop) { kinds(); Spacer(Modifier.height(8.dp)) }
             // 날짜는 맨 위에 둡니다. 새로 쓸 때는 키패드가 아래 '날짜' 줄을 가려, 어느 날로 저장되는지 모른 채 기록하게 됐어요.
             pasteNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = P.c.pine,
                 modifier = Modifier.padding(bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }) }
             DateChip(at, onClick = { picker = "date" })
-            Spacer(Modifier.height(12.dp))
             // 금액
-            Column(Modifier.fillMaxWidth().clip(leaf(22.dp)).clickable { keypad = true }.padding(vertical = 6.dp)) {
-                Text(when (kind) { Kind.EXPENSE -> "얼마를 썼나요?"; Kind.INCOME -> "얼마가 들어왔나요?"; Kind.TRANSFER -> "얼마를 옮겼나요?" },
-                    style = MaterialTheme.typography.bodyMedium, color = P.c.inkSoft)
+            Column(Modifier.fillMaxWidth().clip(rounded(18.dp)).clickable(onClickLabel = when (kind) { Kind.EXPENSE -> "쓴 금액 넣기"; Kind.INCOME -> "들어온 금액 넣기"; Kind.TRANSFER -> "옮긴 금액 넣기" }) { keypad = true }
+                .padding(horizontal = 4.dp, vertical = 2.dp)) {
                 // 더하기·빼기 중이면 식을 위에 작게 보이고, 큰 숫자는 지금까지의 결과입니다.
                 calc.expression?.let { Text(it, style = MaterialTheme.typography.bodyMedium.merge(Money), color = P.c.inkSoft) }
-                FitText(if (value > 0) Fmt.won(value) else if (value < 0) "-" + Fmt.won(-value) else "0원", MaterialTheme.typography.displaySmall.merge(Money),
+                FitText(if (value > 0) Fmt.won(value) else if (value < 0) "-" + Fmt.won(-value) else "0원", MaterialTheme.typography.displaySmall.merge(Money).copy(fontSize = 46.sp, lineHeight = 54.sp, fontWeight = FontWeight.ExtraBold),
                     if (value > 0) kindColor(kind, P.c).takeIf { kind != Kind.EXPENSE } ?: P.c.ink else if (value < 0) P.c.danger else P.c.inkFaint, minSize = 22.sp)
                 original?.let { o ->
                     if (o.source.captured || o.cumulative != null || cancels.isNotEmpty() || o.foreign != null) {
@@ -301,7 +319,7 @@ fun EntryScreen(route: Route.Entry, nav: Nav) {
                             o.foreign?.let { "해외 결제" to it },
                             cancels.takeIf { it.isNotEmpty() }?.let { "취소" to Fmt.won(it.sumOf { c -> c.amount }) },
                         )
-                        Column(Modifier.fillMaxWidth().clip(leaf(16.dp)).background(P.c.surface2).padding(horizontal = 14.dp, vertical = 10.dp)) {
+                        Column(Modifier.fillMaxWidth().clip(rounded(16.dp)).background(P.c.surface2).padding(horizontal = 14.dp, vertical = 10.dp)) {
                             rows.forEach { (k, v) ->
                                 Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
                                     Text(k, style = MaterialTheme.typography.bodySmall, color = P.c.inkFaint, modifier = Modifier.width(76.dp))
@@ -313,7 +331,7 @@ fun EntryScreen(route: Route.Entry, nav: Nav) {
                     if (!o.private && o.kind == Kind.EXPENSE && o.cancelOf == null && o.memberId == id.myMemberId && id.myMemberId != null &&
                         s.account(o.accountId)?.family == true) {
                         Spacer(Modifier.height(10.dp))
-                        Row(Modifier.fillMaxWidth().clip(leaf(16.dp)).background(P.c.apricotSoft).padding(horizontal = 14.dp, vertical = 10.dp),
+                        Row(Modifier.fillMaxWidth().clip(rounded(16.dp)).background(P.c.apricotSoft).padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             Text("가족 카드로 산 내 물건이면 내 용돈으로 옮겨요. 가족 가계부에서는 빠져요.",
                                 style = MaterialTheme.typography.bodySmall, color = P.c.ink, modifier = Modifier.weight(1f))
@@ -336,7 +354,7 @@ fun EntryScreen(route: Route.Entry, nav: Nav) {
                         // 은행 출금: 용돈에서 쓴 돈인지, 다른 통장으로 옮긴 돈인지(D-26). 누르면 바로 바꾸고 닫습니다.
                         val moved = o.kind == Kind.TRANSFER
                         Spacer(Modifier.height(10.dp))
-                        Column(Modifier.fillMaxWidth().clip(leaf(16.dp)).background(if (moved) P.c.pineSoft else P.c.apricotSoft)
+                        Column(Modifier.fillMaxWidth().clip(rounded(16.dp)).background(if (moved) P.c.pineSoft else P.c.apricotSoft)
                             .padding(horizontal = 14.dp, vertical = 12.dp)) {
                             Text(if (moved && Moves.fromOf(o) != null) "가족 돈에서 나갔어요 · 용돈에서 빼지 않았어요"
                                 else if (moved) "옮긴 돈이에요 · 용돈에서 빼지 않았어요" else "용돈에서 쓴 돈으로 셌어요",
@@ -414,13 +432,11 @@ fun EntryScreen(route: Route.Entry, nav: Nav) {
                     }
                 }
             }
-            Spacer(Modifier.height(14.dp))
-            Field("내용", merchant, { merchant = it }, if (kind == Kind.INCOME) "예: 월급, 용돈" else "예: 스타벅스, 장보기")
+            Spacer(Modifier.height(4.dp))
+            LineField("내용", merchant, { merchant = it }, when (kind) { Kind.EXPENSE -> "어디서 썼나요?"; Kind.INCOME -> "어디서 들어왔나요?"; Kind.TRANSFER -> "무슨 돈인가요?" }) { keypad = false }
 
             if (kind != Kind.TRANSFER) {
                 Spacer(Modifier.height(18.dp))
-                Text("카테고리", style = MaterialTheme.typography.titleSmall, color = P.c.ink)
-                Spacer(Modifier.height(10.dp))
                 // 상위 카테고리만 칸으로, 고른 것에 세부가 있으면 아래 칩으로(D-37).
                 val cats = s.categories.values.filter { it.kind == kind && !it.hidden && (it.parentId == null || s.categories[it.parentId] == null) }.sortedBy { it.order }
                 val topSel = categoryId?.let { Stats.topCategory(s, it) }
@@ -428,15 +444,14 @@ fun EntryScreen(route: Route.Entry, nav: Nav) {
                     cats.forEach { c ->
                         val sel = c.id == topSel
                         Column(
-                            Modifier.weight(1f).clip(leaf(18.dp))
-                                .background(if (sel) P.c.pineSoft else P.c.surface)
-                                .border(if (sel) 2.dp else 1.dp, if (sel) P.c.pine else P.c.line, leaf(18.dp))
-                                .clickable { categoryId = c.id; touchedCategory = true }.padding(vertical = 10.dp),
+                            Modifier.weight(1f).clip(rounded(20.dp)).background(P.c.surface)
+                                .border(2.5.dp, if (sel) P.c.pine else Color.Transparent, rounded(20.dp))
+                                .selectable(selected = sel, role = Role.RadioButton) { categoryId = c.id; touchedCategory = true }.padding(vertical = 10.dp, horizontal = 2.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            ArtImage(c.icon, 38.dp)
+                            ArtImage(c.icon, 44.dp)
                             Spacer(Modifier.height(4.dp))
-                            Text(c.name, style = MaterialTheme.typography.labelMedium, color = if (sel) P.c.pine else P.c.inkSoft, maxLines = 1, textAlign = TextAlign.Center)
+                            Text(c.name, style = MaterialTheme.typography.labelMedium, color = if (sel) P.c.pine else P.c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                         }
                     }
                     repeat((4 - cats.size % 4) % 4) { Spacer(Modifier.weight(1f)) }
@@ -490,12 +505,12 @@ fun EntryScreen(route: Route.Entry, nav: Nav) {
             } else ChipRow {
                 Chip("공동", memberId == null, { memberId = null })
                 s.activeMembers.forEach { m ->
-                    Chip(m.name, memberId == m.id, { memberId = m.id }, leading = { MemberAvatar(m, 18.dp) }, color = memberColor(m.color))
+                    Chip(m.name, memberId == m.id, { memberId = m.id }, leading = { MemberAvatar(m, 18.dp) }, color = memberInk(m.color))
                 }
             }
             if (canEditPrivate) {
                 Spacer(Modifier.height(12.dp))
-                Row(Modifier.fillMaxWidth().clip(leaf(18.dp)).background(P.c.apricotSoft).clickable { private = !private }.padding(14.dp),
+                Row(Modifier.fillMaxWidth().clip(rounded(18.dp)).background(P.c.apricotSoft).clickable { private = !private }.padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Lock, null, tint = P.c.apricot)
                     Spacer(Modifier.width(12.dp))
@@ -535,7 +550,7 @@ fun EntryScreen(route: Route.Entry, nav: Nav) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 receipts.forEach { rid ->
                     LaunchedEffect(rid) { if (!thumbs.containsKey(rid)) thumbs[rid] = Receipts.load(context, rid) }
-                    Box(Modifier.size(84.dp).clip(leaf(16.dp)).background(P.c.surface2)) {
+                    Box(Modifier.size(84.dp).clip(rounded(16.dp)).background(P.c.surface2)) {
                         thumbs[rid]?.let { Image(it.asImageBitmap(), "영수증", Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
                         Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(22.dp).clip(CircleShape).background(Color(0x99000000))
                             .clickable { receipts.remove(rid) }, contentAlignment = Alignment.Center) {
@@ -551,24 +566,32 @@ fun EntryScreen(route: Route.Entry, nav: Nav) {
                 }
             }
             Spacer(Modifier.height(24.dp))
-        }
+        } }
 
-        if (keypad) {
-            Keypad(
+        // 자판이 떠 있으면 자판과 저장 단추가 흰 판 하나로 이어집니다. 자리가 모자라면 자판이 밀리고, 저장 단추는 늘 온전히 보입니다.
+        val panel: @Composable (Modifier) -> Unit = { m -> Column(m.clip(androidx.compose.foundation.shape.RoundedCornerShape(topStart = 28.dp, topEnd = if (beside) 0.dp else 28.dp)).background(if (keypad) P.c.surface else P.c.bg)
+            .navigationBarsPadding().padding(horizontal = if (beside) 16.dp else pageSide(16.dp), vertical = 10.dp)) {
+            if (keypad) Keypad(
+                Modifier.weight(1f, fill = beside).verticalScroll(rememberScrollState()), if (beside) 42.dp else if (low) 38.dp else 50.dp,
                 onAdd = { n -> calc = calc.add(n) },
                 onDigit = { d -> calc = calc.digit(d) },
                 onBack = { calc = calc.back() },
                 onOperator = { o -> calc = if (o == '=') calc.equals() else calc.operator(o) },
                 onDone = { calc = calc.equals(); keypad = false },
             )
-        }
-        Column(Modifier.fillMaxWidth().background(P.c.bg).navigationBarsPadding().padding(horizontal = pageSide(20.dp), vertical = 10.dp)) {
             if (savedInRow > 0) Text("방금 ${savedInRow}건 기록했어요 · 같은 날로 이어서 써요", style = MaterialTheme.typography.bodySmall,
                 color = P.c.pine, modifier = Modifier.padding(bottom = 6.dp).semantics { liveRegion = LiveRegionMode.Polite })
             if (original == null) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                PrimaryButton("저장하고 하나 더", Modifier.weight(1f), enabled = valid, color = P.c.pineSoft, textColor = P.c.pine) { saveAndNext() }
-                PrimaryButton("기록하기", Modifier.weight(1f), enabled = valid) { save() }
+                PrimaryButton("저장하고 하나 더", Modifier.weight(0.85f), enabled = valid, color = P.c.pineSoft, textColor = P.c.pineDeep) { saveAndNext() }
+                PrimaryButton("기록하기", Modifier.weight(1.15f), enabled = valid) { save() }
             } else PrimaryButton("고친 내용 저장", enabled = valid) { save() }
+        } }
+        if (beside) Row(Modifier.weight(1f)) {
+            form(Modifier.weight(1f).fillMaxHeight())
+            panel(Modifier.weight(1f).fillMaxHeight())
+        } else {
+            form(Modifier.weight(1f))
+            panel(Modifier.fillMaxWidth().heightIn(max = (screen.screenHeightDp * if (screen.screenHeightDp < 480) 0.52f else 0.7f).dp))
         }
     }
 
@@ -638,7 +661,7 @@ private fun stubId(txnId: String) = "stub.$txnId"
 @Composable
 private fun PhotoButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
     Column(
-        Modifier.size(84.dp).clip(leaf(16.dp)).background(P.c.surface).border(1.dp, P.c.line, leaf(16.dp))
+        Modifier.size(84.dp).clip(rounded(16.dp)).background(P.c.surface).border(1.dp, P.c.line, rounded(16.dp))
             .clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
@@ -659,7 +682,7 @@ fun Field(label: String, value: String, onChange: (String) -> Unit, placeholder:
     OutlinedTextField(
         interactionSource = interaction,
         value = value, onValueChange = onChange, label = { Text(label) }, placeholder = { Text(placeholder, color = P.c.inkFaint) },
-        singleLine = singleLine, modifier = Modifier.fillMaxWidth(), shape = leaf(16.dp),
+        singleLine = singleLine, modifier = Modifier.fillMaxWidth(), shape = rounded(16.dp),
         suffix = if (money) ({ Text("원", color = P.c.inkSoft) }) else null,
         textStyle = if (money) androidx.compose.ui.text.TextStyle.Default.merge(Money) else androidx.compose.ui.text.TextStyle.Default,
         keyboardOptions = when {
@@ -679,41 +702,61 @@ fun Field(label: String, value: String, onChange: (String) -> Unit, placeholder:
     )
 }
 
+/** 밑줄만 있는 한 줄 입력. 새 내역에서 금액 바로 아래 '어디서 썼나요?'에 씁니다. */
+@Composable
+private fun LineField(label: String, value: String, onChange: (String) -> Unit, placeholder: String, onFocus: () -> Unit) {
+    val style = MaterialTheme.typography.bodyLarge.copy(color = P.c.ink, fontSize = 17.sp)
+    var focused by remember { mutableStateOf(false) }
+    val line = if (focused) P.c.pine else P.c.line
+    BasicTextField(value, onChange, singleLine = true, textStyle = style, cursorBrush = SolidColor(P.c.pine),
+        modifier = Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused && !focused) onFocus(); focused = it.isFocused }.semantics { contentDescription = label },
+        decorationBox = { inner ->
+            Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).drawBehind {
+                drawLine(line, Offset(0f, size.height), Offset(size.width, size.height), 2.dp.toPx())
+            }.padding(horizontal = 4.dp, vertical = 8.dp), contentAlignment = Alignment.CenterStart) {
+                if (value.isEmpty()) Text(placeholder, style = style, color = P.c.inkFaint)
+                inner()
+            }
+        })
+}
+
 /** 금액 자판. 000 단추로 큰 금액을 빨리 넣습니다. */
 @Composable
-fun Keypad(onAdd: (Long) -> Unit, onDigit: (String) -> Unit, onBack: () -> Unit, onOperator: (Char) -> Unit, onDone: () -> Unit) {
+fun Keypad(modifier: Modifier, key: androidx.compose.ui.unit.Dp, onAdd: (Long) -> Unit, onDigit: (String) -> Unit, onBack: () -> Unit, onOperator: (Char) -> Unit, onDone: () -> Unit) {
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     fun tick() = haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-    Column(Modifier.fillMaxWidth().background(P.c.surface).padding(horizontal = pageSide(12.dp, 736.dp), vertical = 8.dp)) {
+    Column(modifier.fillMaxWidth().padding(bottom = 8.dp)) {
         Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(1_000L to "+1천", 10_000L to "+1만", 50_000L to "+5만", 100_000L to "+10만").forEach { (n, label) ->
-                Box(Modifier.weight(1f).height(38.dp).clip(leaf(12.dp)).background(P.c.surface2)
+                Box(Modifier.weight(1f).heightIn(min = 42.dp).clip(rounded(14.dp)).background(P.c.pineSoft)
                     .clickable { tick(); onAdd(n) }, contentAlignment = Alignment.Center) {
-                    Text(label, style = MaterialTheme.typography.labelMedium, color = P.c.pine)
+                    Text(label, style = MaterialTheme.typography.labelLarge, color = P.c.pineDeep)
                 }
             }
         }
-        // 오른쪽 열은 더하기·빼기·결과(비주얼 가계부 계산기). 장 본 영수증 몇 장을 더하거나 할인을 뺄 때 씁니다.
-        val ops = listOf("+", "−", "=", "")
+        // 오른쪽 열은 더하기·빼기·결과(비주얼 가계부 계산기)와 자판 닫기. 장 본 영수증 몇 장을 더하거나 할인을 뺄 때 씁니다.
+        val ops = listOf("+", "−", "=", "v")
+        // 큰 글꼴에서도 자판이 화면을 다 덮지 않게 숫자는 1.3배까지만 키웁니다.
+        val digit = (25f * minOf(1f, 1.3f / androidx.compose.ui.platform.LocalDensity.current.fontScale)).sp
         listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("000", "0", "<")).forEachIndexed { i, row ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 1.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 (row + ops[i]).forEach { k ->
                     val op = k == "+" || k == "−" || k == "="
-                    Box(Modifier.weight(1f).height(50.dp).clip(leaf(14.dp))
+                    Box(Modifier.weight(1f).height(key).clip(rounded(14.dp))
                         .then(if (op) Modifier.background(P.c.surface2) else Modifier)
-                        .then(if (k.isEmpty()) Modifier else Modifier.clickable(onClickLabel = when (k) { "+" -> "더하기"; "−" -> "빼기"; "=" -> "계산"; else -> null }) {
+                        .clickable(onClickLabel = when (k) { "+" -> "더하기"; "−" -> "빼기"; "=" -> "계산"; else -> null }) {
                             tick()
-                            when { k == "<" -> onBack(); op -> onOperator(k[0]); else -> onDigit(k) }
-                        }), contentAlignment = Alignment.Center) {
-                        when {
-                            k == "<" -> Icon(Icons.AutoMirrored.Rounded.Backspace, "지우기", tint = P.c.ink)
-                            k.isNotEmpty() -> Text(k, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = if (op) P.c.pine else P.c.ink, style = Money)
+                            when { k == "<" -> onBack(); k == "v" -> onDone(); op -> onOperator(k[0]); else -> onDigit(k) }
+                        }, contentAlignment = Alignment.Center) {
+                        when (k) {
+                            "<" -> Icon(Icons.AutoMirrored.Rounded.Backspace, "지우기", tint = P.c.ink)
+                            "v" -> Icon(Icons.Rounded.KeyboardHide, "자판 닫기", tint = P.c.inkSoft)
+                            else -> Text(k, style = MaterialTheme.typography.titleLarge.merge(Money).copy(fontSize = digit, lineHeight = digit * 1.2f), color = if (op) P.c.pine else P.c.ink)
                         }
                     }
                 }
             }
         }
-        TextButton(onClick = onDone, modifier = Modifier.align(Alignment.End)) { Text("자판 닫기", color = P.c.inkSoft) }
     }
 }
 
@@ -722,7 +765,7 @@ fun Keypad(onAdd: (Long) -> Unit, onDigit: (String) -> Unit, onBack: () -> Unit,
 private fun LinkCard(s: com.jeiel85.doran.data.LedgerState, o: Txn, onDone: () -> Unit) {
     val linked = Moves.linked(o)
     val other = if (linked) Moves.linkOf(o)?.let { s.txns[it] } else Moves.linkPartner(s, o, again = true)
-    Column(Modifier.fillMaxWidth().clip(leaf(16.dp)).background(if (linked) P.c.pineSoft else P.c.surface2)
+    Column(Modifier.fillMaxWidth().clip(rounded(16.dp)).background(if (linked) P.c.pineSoft else P.c.surface2)
         .padding(horizontal = 14.dp, vertical = 12.dp)) {
         Text(if (linked) "옮긴 돈이에요 · 가계부 합계에서 빠져요" else "따로 세고 있어요 · 가계부 합계에 들어가요",
             style = MaterialTheme.typography.titleSmall, color = P.c.ink)
@@ -750,7 +793,7 @@ private fun LinkCard(s: com.jeiel85.doran.data.LedgerState, o: Txn, onDone: () -
 @Composable
 private fun SelfCard(o: Txn, onToggle: () -> Unit) {
     val self = Moves.selfIn(o)
-    Column(Modifier.fillMaxWidth().clip(leaf(16.dp)).background(if (self) P.c.pineSoft else P.c.surface2)
+    Column(Modifier.fillMaxWidth().clip(rounded(16.dp)).background(if (self) P.c.pineSoft else P.c.surface2)
         .padding(horizontal = 14.dp, vertical = 12.dp)) {
         Text(if (self) "내 통장끼리 옮긴 돈이에요 · 수입에서 빠졌어요" else "수입으로 적었어요", style = MaterialTheme.typography.titleSmall, color = P.c.ink)
         Text(when {
@@ -771,7 +814,7 @@ private fun SelfCard(o: Txn, onToggle: () -> Unit) {
 private fun FundCard(s: com.jeiel85.doran.data.LedgerState, o: Txn, me: String?, onDone: () -> Unit) {
     val src = Moves.fundOf(o)?.let { s.txns[it] }
     val spentBy = s.txns.values.firstOrNull { Moves.fromOf(it) == o.id }
-    Column(Modifier.fillMaxWidth().clip(leaf(16.dp)).background(P.c.pineSoft).padding(horizontal = 14.dp, vertical = 12.dp)) {
+    Column(Modifier.fillMaxWidth().clip(rounded(16.dp)).background(P.c.pineSoft).padding(horizontal = 14.dp, vertical = 12.dp)) {
         Text("가족 돈이에요 · 용돈이 아니에요", style = MaterialTheme.typography.titleSmall, color = P.c.ink)
         val who = src?.let { listOfNotNull(if (it.memberId == me) "내" else s.member(it.memberId)?.name, s.account(it.accountId)?.name).joinToString(" ") }
         Text("${who ?: "가족 통장"} 출금${src?.let { "(${Fmt.time(it.at)})" } ?: ""}과 같은 돈이라 가족이 보내 준 돈으로 봤어요. " +
@@ -795,15 +838,13 @@ private fun DateChip(at: Long, onClick: () -> Unit) {
     val d = Fmt.date(at)
     val today = d == LocalDate.now(Fmt.zone)
     Row(
-        Modifier.clip(leaf(14.dp)).background(if (today) P.c.surface else P.c.pineSoft)
-            .border(1.dp, if (today) P.c.line else P.c.pine, leaf(14.dp))
+        Modifier.clip(rounded(14.dp)).background(if (today) Color.Transparent else P.c.pineSoft)
             .clickable(onClickLabel = "날짜 바꾸기", onClick = onClick)
-            .heightIn(min = 48.dp).padding(horizontal = 14.dp),
+            .heightIn(min = 48.dp).padding(horizontal = if (today) 4.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Rounded.CalendarToday, null, tint = P.c.pine, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(Fmt.dayLabel(d), style = MaterialTheme.typography.labelLarge, color = if (today) P.c.ink else P.c.pine)
+        Text(Fmt.dayLabel(d), style = MaterialTheme.typography.labelLarge, color = if (today) P.c.inkSoft else P.c.pineDeep)
+        Icon(Icons.Rounded.KeyboardArrowDown, null, tint = if (today) P.c.inkFaint else P.c.pineDeep, modifier = Modifier.size(20.dp))
     }
 }
 

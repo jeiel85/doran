@@ -12,6 +12,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -23,8 +24,9 @@ import androidx.compose.ui.unit.sp
 import com.jeiel85.doran.R
 
 /**
- * 달과 가지의 색(DECISIONS.md D-49). 밝은 테마는 낮달이 뜬 이른 아침, 어두운 테마는 깊은 청록 밤입니다.
- * 쓴 돈은 꽃의 붉은색, 들어온 돈은 금빛 열매의 색입니다.
+ * 크림 바탕에 소나무 초록(DECISIONS.md D-14·D-51). 초록 판은 화면에 하나만 두고 나머지는 흰 판입니다.
+ * 글자에 쓰는 색(ink*, pine, apricot, expense, income, transfer, danger)은 바탕과 판 위에서 4.5:1을 넘습니다.
+ * 채우기에만 쓰는 밝은 색은 [peach]와 [butter]입니다.
  */
 @Immutable
 data class Palette(
@@ -42,6 +44,8 @@ data class Palette(
     val pineSoft: Color,
     val apricot: Color,
     val apricotSoft: Color,
+    /** 채우는 살구색: 달력의 쓴 만큼 진한 칸, 진행 막대. 글자에는 [apricot]을 씁니다. */
+    val peach: Color,
     val butter: Color,
     val expense: Color,
     val expenseSoft: Color,
@@ -49,44 +53,52 @@ data class Palette(
     val incomeSoft: Color,
     val transfer: Color,
     val danger: Color,
-    /** 하늘: 위, 가운데, 지평선. 그 아래는 [bg]로 이어집니다. */
-    val skyTop: Color,
-    val skyMid: Color,
-    val skyGlow: Color,
-    /** 하늘 위의 작은 글자. 하늘이 [bg]보다 진해 [inkSoft]로는 흐립니다. */
-    val skySoft: Color,
-    val bark: Color,
+    /** 떠 있는 것(하단 막대·맨 위 판)의 그림자. 밤에는 없습니다. */
+    val shadow: Color,
+    /** 맨 위 초록 판의 위아래 색. 흰 글자를 얹습니다. */
+    val hero: List<Color>,
+    /** 자산·통장의 맨 위 남색 판. */
+    val heroBank: List<Color>,
     val dark: Boolean,
 )
 
 private val Light = Palette(
-    bg = Color(0xFFE7F0ED), surface = Color(0xFFFBFDFC), surface2 = Color(0xFFEFF5F3), line = Color(0xFFCFDEDA),
-    ink = Color(0xFF0D3033), inkSoft = Color(0xFF3F6264), inkFaint = Color(0xFF4D6B6D),
-    pine = Color(0xFF0E6664), onPine = Color(0xFFFFFFFF), pineDeep = Color(0xFF094547), pineSoft = Color(0xFFCFE6E0),
-    apricot = Color(0xFFA4540A), apricotSoft = Color(0xFFFBE6D0), butter = Color(0xFFF3BE4E),
-    expense = Color(0xFFC02A44), expenseSoft = Color(0xFFF9DFE2), income = Color(0xFF8A5A00), incomeSoft = Color(0xFFFAEBC6),
-    transfer = Color(0xFF506669), danger = Color(0xFFBF2F2A),
-    skyTop = Color(0xFF8FC6C4), skyMid = Color(0xFFBCDCD3), skyGlow = Color(0xFFFBDCC2), skySoft = Color(0xFF1D4A4D), bark = Color(0xFF6B4A38), dark = false,
+    bg = Color(0xFFF6F2EA), surface = Color(0xFFFFFFFF), surface2 = Color(0xFFFBF8F2), line = Color(0xFFECE5D9),
+    ink = Color(0xFF1E1C27), inkSoft = Color(0xFF645F6E), inkFaint = Color(0xFF716C79),
+    pine = Color(0xFF2A7159), onPine = Color(0xFFFFFFFF), pineDeep = Color(0xFF1B4D3E), pineSoft = Color(0xFFE2F0E9),
+    apricot = Color(0xFFA9510C), apricotSoft = Color(0xFFFFEEDF), peach = Color(0xFFFF9F5A), butter = Color(0xFFFFD36B),
+    expense = Color(0xFFCA3527), expenseSoft = Color(0xFFFDE9E6), income = Color(0xFF2A63DB), incomeSoft = Color(0xFFE6EEFD),
+    transfer = Color(0xFF6A6577), danger = Color(0xFFC93A2E), shadow = Color(0x24402A10),
+    hero = listOf(Color(0xFF2F7D64), Color(0xFF1C5545)), heroBank = listOf(Color(0xFF34457A), Color(0xFF1E2747)), dark = false,
 )
 
 private val Dark = Palette(
-    bg = Color(0xFF071F23), surface = Color(0xFF0F2E33), surface2 = Color(0xFF16393E), line = Color(0xFF234B50),
-    ink = Color(0xFFEAF4EF), inkSoft = Color(0xFFA9C6C1), inkFaint = Color(0xFF82A19E),
-    pine = Color(0xFF7BD8C4), onPine = Color(0xFF04282A), pineDeep = Color(0xFFA9EADB), pineSoft = Color(0xFF154347),
-    apricot = Color(0xFFFFB877), apricotSoft = Color(0xFF3B3022), butter = Color(0xFFFFD885),
-    expense = Color(0xFFFF8E96), expenseSoft = Color(0xFF40252E), income = Color(0xFFFFCF70), incomeSoft = Color(0xFF3A3219),
-    transfer = Color(0xFF9DB4B4), danger = Color(0xFFFF8A80),
-    skyTop = Color(0xFF021519), skyMid = Color(0xFF06292D), skyGlow = Color(0xFF0E4446), skySoft = Color(0xFFB4CFCA), bark = Color(0xFF9A7A66), dark = true,
+    bg = Color(0xFF121414), surface = Color(0xFF1B1E1D), surface2 = Color(0xFF222625), line = Color(0xFF2D3231),
+    ink = Color(0xFFF3F0EA), inkSoft = Color(0xFFB6B2BB), inkFaint = Color(0xFF928E99),
+    pine = Color(0xFF5CC39F), onPine = Color(0xFF0E1F19), pineDeep = Color(0xFF8FDCC0), pineSoft = Color(0xFF1E3A31),
+    apricot = Color(0xFFFFAD72), apricotSoft = Color(0xFF3A2A1E), peach = Color(0xFFFF9F5A), butter = Color(0xFFFFD36B),
+    expense = Color(0xFFFF8A7E), expenseSoft = Color(0xFF3A2321), income = Color(0xFF8AB1FF), incomeSoft = Color(0xFF1F2A40),
+    transfer = Color(0xFFABA7B6), danger = Color(0xFFFF7B6E), shadow = Color(0x00000000),
+    hero = listOf(Color(0xFF276953), Color(0xFF17443A)), heroBank = listOf(Color(0xFF2C3A66), Color(0xFF1A2240)), dark = true,
 )
 
-/** 구성원 색: 0 블루(큰유리새), 1 로즈(양진이), 2 틸(동박새), 3 라벤더(오목눈이), 4 앰버(꾀꼬리), 5 슬레이트(동고비). */
-val memberColors = listOf(Color(0xFF3F74E8), Color(0xFFE2557B), Color(0xFF5E9A2E), Color(0xFFA77BC9), Color(0xFFDD9A12), Color(0xFF6C84A3))
-fun memberColor(i: Int) = memberColors[((i % memberColors.size) + memberColors.size) % memberColors.size]
+/** 구성원 색: 0 블루, 1 로즈, 2 틸, 3 라벤더, 4 앰버, 5 슬레이트. */
+val memberColors = listOf(Color(0xFF4D7CFE), Color(0xFFFF6F91), Color(0xFF22B3A0), Color(0xFFA47CFF), Color(0xFFF5A524), Color(0xFF7C8B9C))
+/** 같은 색의 글자용(흰 판·크림 바탕에서 4.5:1). */
+private val memberInks = listOf(Color(0xFF2F5FE0), Color(0xFFCB2D57), Color(0xFF12786A), Color(0xFF7A4FD0), Color(0xFF946000), Color(0xFF5A6878))
+fun memberColor(i: Int) = memberColors[Math.floorMod(i, memberColors.size)]
+/** 이름을 그 사람 색으로 적을 때. 밤에는 밝게 풀어 씁니다. */
+@Composable
+@ReadOnlyComposable
+fun memberInk(i: Int): Color = if (P.c.dark) lerp(memberColor(i), Color.White, 0.35f) else memberInks[Math.floorMod(i, memberInks.size)]
+
+/** 카드 판처럼 흰 글자를 얹는 그 사람 색의 위아래. */
+fun memberCard(i: Int): List<Color> = memberInks[Math.floorMod(i, memberInks.size)].let { listOf(it, lerp(it, Color.Black, 0.28f)) }
 
 /** 차트 조각 색(카테고리 순위대로). */
 val chartColors = listOf(
-    Color(0xFF1E8581), Color(0xFFE2703A), Color(0xFF4E7FD0), Color(0xFFD2476A), Color(0xFF9A78C8),
-    Color(0xFF7FA63B), Color(0xFFE2A82B), Color(0xFF7A8E9E), Color(0xFFD993B5), Color(0xFFA9784F),
+    Color(0xFF2E7A62), Color(0xFFFF9F5A), Color(0xFF3577EE), Color(0xFFFF6F91), Color(0xFFA47CFF),
+    Color(0xFF22B3A0), Color(0xFFF5A524), Color(0xFF7C8B9C), Color(0xFFD7A8F0), Color(0xFF9CCB6A),
 )
 
 val LocalPalette = staticCompositionLocalOf { Light }
@@ -95,8 +107,8 @@ object P {
     val c: Palette @Composable @ReadOnlyComposable get() = LocalPalette.current
 }
 
-/** 나뭇잎 꼴 모서리: 마주 보는 두 귀는 둥글고 두 귀는 뾰족합니다. 판·단추·칩이 모두 이 모양입니다. */
-fun leaf(r: Dp) = RoundedCornerShape(topStart = r, topEnd = r * 0.34f, bottomEnd = r, bottomStart = r * 0.34f)
+/** 판·단추·칩이 모두 쓰는 둥근 모서리. */
+fun rounded(r: Dp) = RoundedCornerShape(r)
 
 @OptIn(ExperimentalTextApi::class)
 private fun face(w: Int) = Font(R.font.pretendard, FontWeight(w), variationSettings = FontVariation.Settings(FontVariation.weight(w)))
