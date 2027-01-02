@@ -13,12 +13,12 @@ import org.json.JSONObject
 /**
  * 가족 연결 (DECISIONS.md D-3·D-6·D-15, design/PROTOCOL.md "초대").
  * QR은 웹 링크 `https://jeiel85.github.io/doran/join/#<m|s>.<비밀값>.<초대한 사람 이름>`입니다. 폰 기본 카메라로 찍으면
- * 안내 페이지가 둥지를 열거나(설치돼 있으면) 설치부터 안내합니다. 비밀값은 # 뒤에만 있어 웹 서버로 가지 않습니다.
+ * 안내 페이지가 도너디를 열거나(설치돼 있으면) 설치부터 안내합니다. 비밀값은 # 뒤에만 있어 웹 서버로 가지 않습니다.
  * 서버에는 SHA-256(비밀값)과, 비밀값에서 만든 키로 봉한 묶음만 맡깁니다.
  */
 object Pairing {
     const val LINK = "https://jeiel85.github.io/doran/join/#"
-    /** PC 웹(둥지 PC, D-43)을 이 초대로 바로 여는 주소. 뒤는 [LINK]와 같아 폰에 붙여 넣어도 읽힙니다. */
+    /** PC 웹(도너디 PC, D-43)을 이 초대로 바로 여는 주소. 뒤는 [LINK]와 같아 폰에 붙여 넣어도 읽힙니다. */
     const val PC_LINK = "https://jeiel85.github.io/doran/app/#"
     private const val LEGACY = "doran:1:"
     private const val APP_LINK = "doran://join/"
@@ -35,7 +35,7 @@ object Pairing {
         LINK + "${if (role == "sender") "s" else "m"}.${Crypto.b64(secret)}" +
             inviter.trim().take(12).takeIf { it.isNotEmpty() }?.let { ".${Crypto.b64(it.toByteArray())}" }.orEmpty()
 
-    /** 같은 초대를 PC 웹 주소로(카톡 PC 등에서 누르면 둥지 PC가 이 초대로 열림). */
+    /** 같은 초대를 PC 웹 주소로(카톡 PC 등에서 누르면 도너디 PC가 이 초대로 열림). */
     fun pcLink(code: String): String = if (code.startsWith(LINK)) PC_LINK + code.removePrefix(LINK) else code
 
     fun parse(text: String?): Parsed? {

@@ -1,4 +1,0 @@
-Use your image generation tool with the attached picture ONLY as the reference for rendering style, lighting and richness (premium feature-animation CG, soft warm backlight, natural materials). Make ONE square image (1024x1024, highest quality) and save the PNG in the current folder as ill-family.png.
-A single isolated subject for film compositing, centred, filling about 80% of the image: two small round songbirds (one cobalt blue with white belly, one rose pink) sitting side by side on a short mossy branch piece, together holding one thin twig in their beaks, a few small white plum blossoms on the branch; nothing else.
-Background: one perfectly flat uniform pure magenta #FF00FF everywhere, no gradient, no cast shadow, no ground, no magenta reflections or magenta-coloured parts on the objects.
-No text, no letters, no numbers, no currency signs, no logos, no lines, no borders, no people, no faces.

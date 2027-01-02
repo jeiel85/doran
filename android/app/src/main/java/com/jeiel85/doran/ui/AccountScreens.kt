@@ -101,7 +101,7 @@ fun AccountDetailScreen(aid: String, nav: Nav) {
                     Spacer(Modifier.height(16.dp))
                     HeroStats(listOf(
                         Stat("${Fmt.month(p.label)} 들어온 돈", Fmt.won(sum(1))),
-                        Stat("나간 돈", Fmt.won(sum(-1)), P.c.expense),
+                        Stat("나간 돈", Fmt.won(sum(-1)), OnHero.warn),
                     ))
                 }
             }
@@ -166,7 +166,7 @@ fun PrivateBankScreen(bank: String, nav: Nav) {
                 Spacer(Modifier.height(10.dp))
                 Text(v?.balanceAt?.let { "은행 알림이나 직접 적은 잔액으로 ${Fmt.relative(it)} 맞추고, 그 뒤 드나든 돈을 더했어요" }
                     ?: "이 은행 알림에 잔액이 적혀 오면 그때부터 보여요. 연필로 지금 잔액을 적을 수도 있어요",
-                    style = MaterialTheme.typography.bodySmall, color = P.c.skySoft)
+                    style = MaterialTheme.typography.bodySmall, color = OnHero.soft)
             }
         }
         item {

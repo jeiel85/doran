@@ -1,9 +1,0 @@
-Use your image generation tool with the attached picture ONLY as the reference for rendering style, lighting and level of detail (premium feature-animation CG botanical, soft backlight, translucent petals). Make ONE square image (1024x1024, highest quality) and save the PNG in the current folder as m12.png.
-A sheet of NINE isolated botanical sprites of Korean holly (horanggasi) for film compositing: clusters of round shiny scarlet berries among glossy spiny dark green leaves, a light touch of fresh snow on the upper edges.
-Perfectly regular grid of 3 columns x 3 rows, exactly one sprite centred per cell, generous empty space between cells, nothing touching or overlapping a neighbour. Every sprite grows UPWARD from one short thin brown twig stub at the exact bottom centre of its own cell.
-Row 1: three different full clusters of many scarlet berries with three to five spiny leaves; each about 80% of the cell.
-Row 2: (1) medium cluster of five berries with two leaves; (2) small cluster of two berries with one leaf; (3) one closed swelling pale-green bud cluster on a short stalk; about 60%, 42% and 36% of the cell.
-Row 3: (1) one pair of glossy spiny leaves, no berries; (2) one single spiny leaf; (3) tiny tight green bud; about 40%, 28% and 18% of the cell.
-No birds, no moon, no nest, no long branches.
-Background: one perfectly flat uniform pure magenta #FF00FF everywhere, no gradient, no cast shadow, no magenta reflections on the objects.
-No text, no letters, no numbers, no lines, no borders.

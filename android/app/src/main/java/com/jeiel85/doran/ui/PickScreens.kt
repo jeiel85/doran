@@ -46,7 +46,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 최근 받은 알림: 둥지가 기록한 것과, 금액은 있는데 형식을 몰라 기록하지 못한 것(후보).
+ * 최근 받은 알림: 도너디가 기록한 것과, 금액은 있는데 형식을 몰라 기록하지 못한 것(후보).
  * 후보를 골라 보내고, "앞으로도 자동으로"를 켜면 같은 발신처는 다음부터 저절로 보냅니다.
  */
 @Composable
@@ -82,7 +82,7 @@ fun CaptureLogScreen(nav: Nav) {
         item {
             Segmented(listOf("기록 안 된 것 ${candidates.size}", "모두"), tab) { tab = it }
             Spacer(Modifier.height(10.dp))
-            Text(if (tab == 0) "금액이 적혀 있는데 둥지가 형식을 몰라 기록하지 못한 알림이에요. 골라서 보낼 수 있어요."
+            Text(if (tab == 0) "금액이 적혀 있는데 도너디가 형식을 몰라 기록하지 못한 알림이에요. 골라서 보낼 수 있어요."
             else "원문은 이 폰에만 30일 남아요.", style = MaterialTheme.typography.bodySmall, color = P.c.inkSoft)
             // 묶기·실패·예정 기준이 실제 알림에서 어떻게 도는지 보이게(#13·#19·#40)
             if (tab == 1) Text("최근 30일 · 기록 ${counts.recorded} · 같은 결제로 묶음 ${counts.joined} · 실패라 뺀 것 ${counts.failed} · 예정 안내라 뺀 것 ${counts.scheduled} · 기록 안 된 것 ${counts.candidates}",
@@ -367,7 +367,7 @@ fun FailedRecordsCard(nav: Nav) {
     val count by produceState(0, tick) { value = withContext(Dispatchers.IO) { Hub.capture.recordedFailures().size } }
     if (count == 0) return
     Spacer(Modifier.height(14.dp))
-    Row(Modifier.fillMaxWidth().clip(leaf(20.dp)).background(P.c.apricotSoft).padding(16.dp)) {
+    Row(Modifier.fillMaxWidth().clip(rounded(20.dp)).background(P.c.apricotSoft).padding(16.dp)) {
         Column(Modifier.weight(1f)) {
             Text("실패·예정 알림이 내역으로 기록돼 있어요 ${count}건", style = MaterialTheme.typography.titleSmall, color = P.c.ink)
             Text("실패했거나 아직 예정이라 돈이 나가지 않은 결제·출금이에요. 확인하고 지워 주세요", style = MaterialTheme.typography.bodySmall, color = P.c.inkSoft)
@@ -383,7 +383,7 @@ fun CandidatesCard(nav: Nav) {
     val count = remember(tick) { Hub.db.candidateCount(System.currentTimeMillis() - 3L * 86_400_000) }
     if (count == 0) return
     Spacer(Modifier.height(14.dp))
-    Row(Modifier.fillMaxWidth().clip(leaf(20.dp)).background(P.c.apricotSoft).padding(16.dp)) {
+    Row(Modifier.fillMaxWidth().clip(rounded(20.dp)).background(P.c.apricotSoft).padding(16.dp)) {
         Column(Modifier.weight(1f)) {
             Text("기록되지 않은 금액 알림 ${count}건", style = MaterialTheme.typography.titleSmall, color = P.c.ink)
             Text("형식을 몰라 못 읽었어요. 골라서 보내면 다음부터 자동으로 보낼 수 있어요", style = MaterialTheme.typography.bodySmall, color = P.c.inkSoft)
@@ -407,7 +407,7 @@ fun StaleMovesCard(nav: Nav) {
     val s = Hub.ledger.value
     val me = Hub.identity.value.myMemberId
     Spacer(Modifier.height(14.dp))
-    Row(Modifier.fillMaxWidth().clip(leaf(20.dp)).background(P.c.pineSoft).padding(16.dp)) {
+    Row(Modifier.fillMaxWidth().clip(rounded(20.dp)).background(P.c.pineSoft).padding(16.dp)) {
         Column(Modifier.weight(1f)) {
             Text("예전 기록 ${items.size}건을 지금 기준으로 정리할 수 있어요", style = MaterialTheme.typography.titleSmall, color = P.c.ink)
             Text("용돈에서 쓴 돈으로 들어간 출금 중 다른 통장으로 옮긴 돈·가족 돈이에요. 정리하면 남은 용돈에서 빠져요",
@@ -422,7 +422,7 @@ fun StaleMovesCard(nav: Nav) {
                 Text("지금 기준으로 다시 본 결과예요. 하나씩 고치려면 내역을 눌러 주세요.", style = MaterialTheme.typography.bodySmall, color = P.c.inkSoft)
                 items.forEach { (cur, next) ->
                     Spacer(Modifier.height(12.dp))
-                    Column(Modifier.fillMaxWidth().clip(leaf(14.dp)).clickable { open = false; nav.go(Route.Entry(txnId = cur.id)) }
+                    Column(Modifier.fillMaxWidth().clip(rounded(14.dp)).clickable { open = false; nav.go(Route.Entry(txnId = cur.id)) }
                         .background(P.c.surface).padding(12.dp)) {
                         Row {
                             Text("${Fmt.date(cur.at).let { "${it.monthValue}/${it.dayOfMonth}" }} ${cur.issuer ?: ""} ${cur.merchant}".trim(),
@@ -463,7 +463,7 @@ fun MisreadDepositsCard(nav: Nav) {
     val scope = rememberCoroutineScope()
     if (items.isEmpty()) return
     Spacer(Modifier.height(14.dp))
-    Row(Modifier.fillMaxWidth().clip(leaf(20.dp)).background(P.c.apricotSoft).padding(16.dp)) {
+    Row(Modifier.fillMaxWidth().clip(rounded(20.dp)).background(P.c.apricotSoft).padding(16.dp)) {
         Column(Modifier.weight(1f)) {
             Text("들어온 돈 ${items.size}건이 쓴 돈으로 기록돼 있어요", style = MaterialTheme.typography.titleSmall, color = P.c.ink)
             Text("예전 앱이 입금 알림을 출금으로 잘못 읽었어요. 바로잡으면 들어온 돈으로 바뀌어요",
@@ -478,7 +478,7 @@ fun MisreadDepositsCard(nav: Nav) {
                 Text("알림 원문을 다시 읽어 보니 들어온 돈이에요. 하나씩 고치려면 내역을 눌러 주세요.", style = MaterialTheme.typography.bodySmall, color = P.c.inkSoft)
                 items.forEach { (cur, _) ->
                     Spacer(Modifier.height(12.dp))
-                    Column(Modifier.fillMaxWidth().clip(leaf(14.dp)).clickable { open = false; nav.go(Route.Entry(txnId = cur.id)) }
+                    Column(Modifier.fillMaxWidth().clip(rounded(14.dp)).clickable { open = false; nav.go(Route.Entry(txnId = cur.id)) }
                         .background(P.c.surface).padding(12.dp)) {
                         Row {
                             Text("${Fmt.date(cur.at).let { "${it.monthValue}/${it.dayOfMonth}" }} ${cur.issuer ?: ""} ${cur.merchant}".trim(),
@@ -523,13 +523,13 @@ fun GapsCard(nav: Nav) {
     if (items.isEmpty()) return
     fun whenText(ms: Long) = Fmt.date(ms).let { "${it.monthValue}/${it.dayOfMonth}" } + " " + Fmt.time(ms)
     Spacer(Modifier.height(14.dp))
-    Column(Modifier.fillMaxWidth().clip(leaf(20.dp)).background(P.c.apricotSoft).padding(16.dp)) {
+    Column(Modifier.fillMaxWidth().clip(rounded(20.dp)).background(P.c.apricotSoft).padding(16.dp)) {
         Text("알림 없이 나간 돈이 있어요", style = MaterialTheme.typography.titleSmall, color = P.c.ink)
         Text("통장이 알려 준 잔액이 기록보다 더 줄었어요. 옮긴 돈인지 쓴 돈인지 알려 주세요",
             style = MaterialTheme.typography.bodySmall, color = P.c.inkSoft)
         items.take(3).forEach { (g, deposit, fund) ->
             Spacer(Modifier.height(12.dp))
-            Column(Modifier.fillMaxWidth().clip(leaf(14.dp)).background(P.c.surface).padding(12.dp)) {
+            Column(Modifier.fillMaxWidth().clip(rounded(14.dp)).background(P.c.surface).padding(12.dp)) {
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Text("${g.pot}에서", style = MaterialTheme.typography.titleSmall, color = P.c.ink, modifier = Modifier.weight(1f))
                     Text(Fmt.won(g.amount), style = MaterialTheme.typography.titleSmall.merge(Money), color = P.c.expense)

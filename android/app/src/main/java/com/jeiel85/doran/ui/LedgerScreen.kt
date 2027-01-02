@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,13 +13,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
@@ -51,7 +53,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -151,12 +152,12 @@ fun LedgerScreen(nav: Nav) {
             .filter { memberFilter == null || it.first.memberId == memberFilter }.groupBy({ it.second }, { it.first })
     }
 
-    Column(Modifier.fillMaxSize().skyWash()) {
-        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 12.dp, end = 8.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 6.dp, end = 6.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { month = ym.minusMonths(1).toString() }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "이전 달", tint = P.c.ink) }
             // 달 이름을 누르면 오늘로 돌아옵니다.
             Text(Fmt.month(ym), style = MaterialTheme.typography.titleLarge, color = P.c.ink,
-                modifier = Modifier.clip(leaf(10.dp)).clickable {
+                modifier = Modifier.clip(rounded(10.dp)).clickable {
                     month = YearMonth.now(Fmt.zone).toString(); selected = LocalDate.now(Fmt.zone).toString()
                 }.padding(horizontal = 4.dp, vertical = 2.dp))
             IconButton(onClick = { month = ym.plusMonths(1).toString() }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "다음 달", tint = P.c.ink) }
@@ -166,23 +167,23 @@ fun LedgerScreen(nav: Nav) {
         }
         val ex = Stats.expense(filtered)
         val inc = Stats.income(filtered)
-        if (movedView) StatStrip(listOf(
-            Stat("옮긴 돈", Fmt.won(byDay.filterKeys { YearMonth.from(it) == ym }.values.sumOf { it.first }), P.c.transfer),
+        // 판 없이 숫자만 놓아 달력이 위로 올라오게 합니다.
+        if (movedView) MonthNumbers(listOf(
+            Stat("옮긴 돈", Fmt.won(byDay.filterKeys { YearMonth.from(it) == ym }.values.sumOf { it.first })),
             Stat("합계에서", "빠짐"),
-        ), Modifier.padding(horizontal = 14.dp, vertical = 6.dp), background = P.c.surface)
-        else StatStrip(listOf(
-            Stat("지출", Fmt.won(ex), P.c.expense),
-            Stat("수입", "+" + Fmt.won(inc), P.c.income),
-            Stat("합계", (if (inc - ex > 0) "+" else "") + Fmt.won(inc - ex)),
-        ), Modifier.padding(horizontal = 14.dp, vertical = 6.dp), background = P.c.surface)
-        ChipRow(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
+        )) else MonthNumbers(listOf(
+            Stat("지출", Fmt.won(ex)),
+            Stat("수입", Fmt.won(inc), P.c.income),
+            Stat(if (inc >= ex) "남음" else "모자람", Fmt.won(kotlin.math.abs(inc - ex)), if (inc >= ex) null else P.c.expense),
+        ))
+        ChipRow(Modifier.padding(vertical = 4.dp), side = 20.dp) {
             Chip("모두", memberFilter == null && kindFilter == null, { memberFilter = null; kindFilter = null })
             Chip("지출", kindFilter == "e", { kindFilter = if (kindFilter == "e") null else "e" }, color = P.c.expense)
             Chip("수입", kindFilter == "i", { kindFilter = if (kindFilter == "i") null else "i" }, color = P.c.income)
             Chip("이체", kindFilter == "t", { kindFilter = if (kindFilter == "t") null else "t" }, color = P.c.transfer)
             s.activeMembers.forEach { m ->
                 Chip(m.name, memberFilter == m.id, { memberFilter = if (memberFilter == m.id) null else m.id },
-                    leading = { MemberAvatar(m, 18.dp) }, color = memberColor(m.color))
+                    leading = { MemberAvatar(m, 18.dp) }, color = memberInk(m.color))
             }
         }
         PullToSync(Modifier.weight(1f)) {
@@ -201,7 +202,7 @@ fun LedgerScreen(nav: Nav) {
                                 else if (dx < -swipe) month = ym.plusMonths(1).toString()
                             }) { change, amount -> dx += amount; change.consume() }
                         },
-                        padding = PaddingValues(start = 6.dp, end = 6.dp, top = 12.dp, bottom = 6.dp),
+                        padding = PaddingValues(start = 8.dp, end = 8.dp, top = 14.dp, bottom = 10.dp),
                     ) {
                         CalendarGrid(ym, byDay, sel, oneKind = kindFilter != null, moved = movedView, planned = planned.mapValues { (_, l) -> l.sumOf { it.amount } }, overDay = overDay) { d -> month = YearMonth.from(d).toString(); selected = d.toString() }
                     }
@@ -229,7 +230,7 @@ fun LedgerScreen(nav: Nav) {
                     }
                     // 고른 날에 잡힌 정기결제(아직 안 나감).
                     planned[sel].orEmpty().forEach { rule -> item(key = "p${rule.id}") {
-                        Row(Modifier.fillMaxWidth().clip(leaf(14.dp)).clickable { nav.go(Route.RecurringEdit(rule.id)) }
+                        Row(Modifier.fillMaxWidth().clip(rounded(14.dp)).clickable { nav.go(Route.RecurringEdit(rule.id)) }
                             .padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(rule.name, style = MaterialTheme.typography.bodyMedium, color = P.c.inkSoft)
@@ -242,8 +243,9 @@ fun LedgerScreen(nav: Nav) {
                         Text("이날 기록이 없어요", style = MaterialTheme.typography.bodyMedium, color = P.c.inkFaint,
                             modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp), textAlign = TextAlign.Center)
                     }
-                    items(dayEntries, key = { it.txn.id }) { e ->
-                        TxnRow(e, s, e.txn.id in unseen) { open(nav, e) }
+                    if (dayEntries.isNotEmpty()) item { Spacer(Modifier.height(10.dp)) }
+                    itemsIndexed(dayEntries, key = { _, it -> it.txn.id }) { i, e ->
+                        Box(Modifier.groupRow(i, dayEntries.size)) { TxnRow(e, s, e.txn.id in unseen) { open(nav, e) } }
                     }
                 }
             }
@@ -256,7 +258,7 @@ fun LedgerScreen(nav: Nav) {
                         DayHeader(Fmt.dayLabel(d), list.filter { it.counted && it.txn.kind == Kind.EXPENSE }.sumOf { it.net },
                             list.filter { it.counted && it.txn.kind == Kind.INCOME }.sumOf { it.net })
                     }
-                    items(list, key = { it.txn.id }) { e -> TxnRow(e, s, e.txn.id in unseen) { open(nav, e) } }
+                    itemsIndexed(list, key = { _, it -> it.txn.id }) { i, e -> Box(Modifier.groupRow(i, list.size)) { TxnRow(e, s, e.txn.id in unseen) { open(nav, e) } } }
                 }
             }
         }
@@ -270,25 +272,56 @@ private fun open(nav: Nav, e: Entry) {
     nav.go(Route.Entry(txnId = e.txn.id))
 }
 
+/** 달력 위의 세 숫자(지출·수입·남음). 좁은 화면의 큰 글꼴에서는 줄마다 이름과 금액을 나란히 놓습니다. */
+@Composable
+private fun MonthNumbers(stats: List<Stat>) {
+    val value = MaterialTheme.typography.titleMedium.merge(Money)
+    if (roomyRow()) Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
+        stats.forEach { st ->
+            Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
+                Text(st.label, style = MaterialTheme.typography.bodySmall, color = P.c.inkSoft)
+                FitText(st.value, value, st.color ?: P.c.ink)
+            }
+        }
+    } else Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 4.dp)) {
+        stats.forEach { st ->
+            Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+                Text(st.label, style = MaterialTheme.typography.bodySmall, color = P.c.inkSoft)
+                Spacer(Modifier.width(10.dp))
+                FitText(st.value, value, st.color ?: P.c.ink, Modifier.weight(1f), textAlign = TextAlign.End)
+            }
+        }
+    }
+}
+
+/** 목록의 줄들을 흰 판 하나로 묶어 보이게 합니다(첫 줄과 마지막 줄만 둥글게). 줄마다 따로 놓여 긴 목록도 가볍습니다. */
+@Composable
+private fun Modifier.groupRow(i: Int, n: Int): Modifier {
+    val top = if (i == 0) 28.dp else 0.dp
+    val bottom = if (i == n - 1) 28.dp else 0.dp
+    return this.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(top, top, bottom, bottom)).background(P.c.surface)
+        .padding(start = 10.dp, end = 10.dp, top = if (i == 0) 6.dp else 0.dp, bottom = if (i == n - 1) 6.dp else 0.dp)
+}
+
 @Composable
 fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    Row(Modifier.clip(leaf(14.dp)).background(P.c.surface2).border(1.dp, P.c.line, leaf(14.dp)).padding(3.dp)) {
+    Row(Modifier.clip(rounded(16.dp)).background(P.c.surface).padding(4.dp)) {
         options.forEachIndexed { i, o ->
             Box(
-                Modifier.clip(leaf(11.dp)).background(if (i == selected) P.c.surface else Color.Transparent)
-                    .clickable { onSelect(i) }.padding(horizontal = 12.dp, vertical = 6.dp),
+                Modifier.heightIn(min = 36.dp).clip(rounded(12.dp)).background(if (i == selected) P.c.pine else Color.Transparent)
+                    .selectable(selected = i == selected, role = Role.Tab) { onSelect(i) }.padding(horizontal = 14.dp, vertical = 8.dp), contentAlignment = Alignment.Center,
             ) {
-                Text(o, style = MaterialTheme.typography.labelMedium, color = if (i == selected) P.c.ink else P.c.inkFaint)
+                Text(o, style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.5.sp), color = if (i == selected) P.c.onPine else P.c.inkSoft)
             }
         }
     }
 }
 
 /**
- * 월 달력(일요일 시작, DECISIONS.md D-30 — 비주얼 가계부의 달력을 따름). 날짜 칸마다 위에 날짜, 아래 두 줄에 지출(빨강, "-")과
- * 수입(파랑, "+")을 오른쪽 맞춤으로 둡니다. 두 줄은 자리가 정해져 있어 한 주를 가로로 훑을 때 지출끼리, 수입끼리 줄이 맞습니다.
+ * 월 달력(일요일 시작, DECISIONS.md D-30·D-51). 날짜 칸마다 가운데 맞춤으로 날짜, 쓴 돈, 들어온 돈("+", 파랑)을 둡니다.
+ * 많이 쓴 날일수록 칸의 살구색이 진해서([Stats.heat]), 숫자를 읽기 전에 많이 쓴 날이 먼저 보입니다.
  * 금액은 [Fmt.cell](100만 원 아래는 원 단위)로 쓰고, 칸보다 길면 글자가 줄어듭니다. [oneKind](지출이나 수입만 골라 봄)면 한 줄만 크게 씁니다.
- * 주마다 가는 줄로 나누고, 고른 날은 칠하지 않고 옅은 바탕과 테두리로만 표시해 금액 색이 그대로 보이게 합니다.
+ * 고른 날은 테두리로, 오늘은 날짜 동그라미로 표시합니다.
  * 앞뒤 달 날짜도 금액까지 흐리게 보여 주고([byDay]는 [Stats.calendarRange] 범위), 누르면 그 달로 갑니다.
  */
 @Composable
@@ -300,26 +333,20 @@ fun CalendarGrid(ym: YearMonth, byDay: Map<LocalDate, Pair<Long, Long>>, selecte
     // 시스템 글꼴을 키우면 줄·칸 높이도 같이 늘려 금액 위아래가 잘리지 않게 합니다(#66 리뷰).
     val density = LocalDensity.current
     val dims = remember(density, oneKind) { CalendarSize.of(oneKind) { sp -> with(density) { sp.sp.toDp().value } } }
-    // 꽃 크기의 기준은 그 달 날들입니다.
-    val ref = remember(byDay, ym) { com.jeiel85.doran.ui.scene.SceneGeo.sizeRef(byDay.filterKeys { YearMonth.from(it) == ym }.values.map { com.jeiel85.doran.ui.scene.SceneDay(it.first, 0, false) }) }
-    BoxWithConstraints {
-        // 꽃은 날짜 숫자 옆에 남는 자리까지만 커집니다(작은 폰·큰 글꼴에서 숫자를 가리지 않게).
-        val bloom = (maxWidth / 7 - 8.dp - dims.dayBox.dp + 4.dp).coerceIn(10.dp, 22.dp)
-        Column {
-            Row(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
-                listOf("일", "월", "화", "수", "목", "금", "토").forEachIndexed { i, d ->
-                    Text(d, Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium,
-                        color = when (i) { 0 -> P.c.expense; 6 -> P.c.transfer; else -> P.c.inkSoft })
-                }
+    // 진하기의 기준은 그 달 날들입니다. 옮긴 돈은 쓴 돈이 아니라 칠하지 않습니다.
+    val ref = remember(byDay, ym) { Stats.heatRef(byDay.filterKeys { YearMonth.from(it) == ym }.values.map { it.first }) }
+    Column {
+        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+            listOf("일", "월", "화", "수", "목", "금", "토").forEachIndexed { i, d ->
+                Text(d, Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium,
+                    color = when (i) { 0 -> P.c.expense; 6 -> P.c.income; else -> P.c.inkSoft })
             }
-            for (r in 0 until rows) {
-                Box(Modifier.fillMaxWidth().height(1.dp).background(P.c.line))
-                Row(Modifier.fillMaxWidth().height(dims.row.dp)) {
-                    for (c in 0 until 7) {
-                        val d = start.plusDays((r * 7 + c).toLong())
-                        DayCell(d, YearMonth.from(d) == ym, byDay[d], if (moved) 0 else ref, planned[d] ?: 0, d == overDay, d == selected, d == today, oneKind, moved, dims, bloom, Modifier.weight(1f).fillMaxHeight()) { onSelect(d) }
-                    }
-                }
+        }
+        for (r in 0 until rows) Row(Modifier.fillMaxWidth().height(dims.row.dp)) {
+            for (c in 0 until 7) {
+                val d = start.plusDays((r * 7 + c).toLong())
+                val inMonth = YearMonth.from(d) == ym
+                DayCell(d, inMonth, byDay[d], if (moved || !inMonth) 0f else Stats.heat(byDay[d]?.first ?: 0, ref), planned[d] ?: 0, d == overDay, d == selected, d == today, oneKind, moved, dims, Modifier.weight(1f).fillMaxHeight()) { onSelect(d) }
             }
         }
     }
@@ -349,12 +376,12 @@ private val CellMoneyBig = Money.copy(fontSize = 12.5.sp, lineHeight = CalendarS
 
 @Composable
 private fun DayCell(
-    d: LocalDate, inMonth: Boolean, sums: Pair<Long, Long>?, bloomRef: Long, planned: Long, isOver: Boolean, isSel: Boolean, isToday: Boolean, oneKind: Boolean, moved: Boolean,
-    dims: CalendarSize.Dims, bloom: Dp, modifier: Modifier, onClick: () -> Unit,
+    d: LocalDate, inMonth: Boolean, sums: Pair<Long, Long>?, heat: Float, planned: Long, isOver: Boolean, isSel: Boolean, isToday: Boolean, oneKind: Boolean, moved: Boolean,
+    dims: CalendarSize.Dims, modifier: Modifier, onClick: () -> Unit,
 ) {
     val (ex, inc) = sums ?: (0L to 0L)
     // 아직 안 나간 정기결제: 쓴 돈이 없는 칸에만 지출 자리에 흐린 회색으로.
-    val plannedText = if (ex == 0L && planned > 0) "-" + Fmt.cell(planned) else null
+    val plannedText = if (ex == 0L && planned > 0) Fmt.cell(planned) else null
     // 화면 읽기: 칸 하나를 "11월 27일 금요일, 지출 12,000원, 선택됨"으로 묶어 읽습니다(전에는 숫자만 따로 읽혔어요).
     val spoken = buildString {
         append("${d.monthValue}월 ${d.dayOfMonth}일 ${d.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.KOREAN)}")
@@ -368,56 +395,47 @@ private fun DayCell(
     }
     // 앞뒤 달 날짜는 금액까지 흐리게(비주얼 가계부처럼) — 이 달 것과 섞여 보이지 않게.
     val fade = if (inMonth) 1f else 0.4f
-    // 옮긴 돈 보기에서는 부호 없이 이체 색으로(쓴 돈이 아니라서).
-    val exText = if (ex > 0) (if (moved) "" else "-") + Fmt.cell(ex) else null
+    val exText = if (ex > 0) Fmt.cell(ex) else null
     val incText = if (inc > 0) "+" + Fmt.cell(inc) else null
-    val shape = leaf(10.dp)
+    val shape = rounded(15.dp)
     val overColor = P.c.expense
     Column(
-        modifier.padding(1.dp).clip(shape)
-            .then(if (isSel) Modifier.background(P.c.pineSoft).border(1.5.dp, P.c.pine, shape) else Modifier)
+        modifier.padding(2.dp).clip(shape)
+            .then(if (heat > 0f) Modifier.background(P.c.peach.copy(alpha = if (P.c.dark) heat * 0.85f else heat)) else Modifier)
+            .then(if (isSel) Modifier.border(2.5.dp, P.c.pine, shape) else Modifier)
             // 예상 초과일: 칸 아래에 빨간 줄(구성안 결정 3).
             .then(if (isOver) Modifier.drawBehind { drawRect(overColor, Offset(0f, size.height - 3.dp.toPx()), Size(size.width, 3.dp.toPx())) } else Modifier)
             .clickable(onClick = onClick)
             .clearAndSetSemantics { contentDescription = spoken; selected = isSel; role = Role.Button }
-            .padding(horizontal = 3.dp, vertical = 3.dp),
+            .padding(horizontal = 2.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
-            Box(
-                Modifier.size(dims.dayBox.dp).then(if (isToday) Modifier.clip(CircleShape).background(P.c.pine) else Modifier),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    "${d.dayOfMonth}", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = if (isToday) FontWeight.ExtraBold else FontWeight.SemiBold,
-                    color = when {
-                        isToday -> P.c.onPine
-                        !inMonth -> P.c.inkFaint.copy(alpha = 0.6f)
-                        d.dayOfWeek == DayOfWeek.SUNDAY || com.jeiel85.doran.logic.Holidays.isHoliday(d) -> P.c.expense
-                        d.dayOfWeek == DayOfWeek.SATURDAY -> P.c.transfer
-                        else -> P.c.ink
-                    },
-                )
-            }
-            // 그날 쓴 만큼 큰 꽃(홈의 가지와 같은 규칙). 금액을 읽기 전에 많이 쓴 날이 먼저 보입니다.
-            if (bloomRef > 0 && inMonth) com.jeiel85.doran.ui.scene.DayBloom(d.monthValue, ex, bloomRef, d.dayOfMonth, bloom, Modifier.align(Alignment.CenterEnd))
+        Box(Modifier.size(dims.dayBox.dp).then(if (isToday) Modifier.clip(CircleShape).background(P.c.pine) else Modifier), contentAlignment = Alignment.Center) {
+            Text(
+                "${d.dayOfMonth}", fontSize = if (isToday) 12.sp else 13.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium.merge(Money),
+                color = when {
+                    isToday -> P.c.onPine
+                    d.dayOfWeek == DayOfWeek.SUNDAY || com.jeiel85.doran.logic.Holidays.isHoliday(d) -> P.c.expense
+                    d.dayOfWeek == DayOfWeek.SATURDAY -> P.c.income
+                    d.isAfter(LocalDate.now(Fmt.zone)) -> P.c.inkSoft
+                    else -> P.c.ink
+                }.copy(alpha = fade),
+            )
         }
-        Spacer(Modifier.weight(1f))
-        val expense = (if (moved) P.c.transfer else P.c.expense).copy(alpha = fade)
-        val income = P.c.income.copy(alpha = fade)
-        if (oneKind) {
-            Box(Modifier.fillMaxWidth().height(dims.line.dp)) {
-                when {
-                    exText != null -> FitText(exText, CellMoneyBig, expense, minSize = 8.sp, textAlign = TextAlign.End)
-                    plannedText != null -> FitText(plannedText, CellMoneyBig, P.c.inkFaint.copy(alpha = 0.8f * fade), minSize = 8.sp, textAlign = TextAlign.End)
-                    incText != null -> FitText(incText, CellMoneyBig, income, minSize = 8.sp, textAlign = TextAlign.End)
-                }
+        val out = (if (moved) P.c.transfer else P.c.ink).copy(alpha = fade)
+        // 진한 살구색 칸 위에서도 읽히게 파랑을 조금 눌러 씁니다.
+        val income = androidx.compose.ui.graphics.lerp(P.c.income, P.c.ink, if (heat > 0.2f) 0.3f else 0f).copy(alpha = fade)
+        val coming = P.c.inkFaint.copy(alpha = fade)
+        if (oneKind) Box(Modifier.fillMaxWidth().height(dims.line.dp)) {
+            when {
+                exText != null -> FitText(exText, CellMoneyBig, out, minSize = 8.sp, textAlign = TextAlign.Center)
+                plannedText != null -> FitText(plannedText, CellMoneyBig, coming, minSize = 8.sp, textAlign = TextAlign.Center)
+                incText != null -> FitText(incText, CellMoneyBig, income, minSize = 8.sp, textAlign = TextAlign.Center)
             }
         } else {
-            Box(Modifier.fillMaxWidth().height(dims.line.dp)) {
-                if (exText != null) FitText(exText, CellMoney, expense, minSize = 7.5.sp, textAlign = TextAlign.End)
-                else if (plannedText != null) FitText(plannedText, CellMoney, P.c.inkFaint.copy(alpha = 0.8f * fade), minSize = 7.5.sp, textAlign = TextAlign.End)
-            }
-            Box(Modifier.fillMaxWidth().height(dims.line.dp)) { if (incText != null) FitText(incText, CellMoney, income, minSize = 7.5.sp, textAlign = TextAlign.End) }
+            if (exText != null) FitText(exText, CellMoney, out, minSize = 7.5.sp, textAlign = TextAlign.Center)
+            else if (plannedText != null) FitText(plannedText, CellMoney, coming, minSize = 7.5.sp, textAlign = TextAlign.Center)
+            if (incText != null) FitText(incText, CellMoney, income, minSize = 7.5.sp, textAlign = TextAlign.Center)
         }
     }
 }

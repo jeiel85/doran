@@ -210,7 +210,7 @@ fun SettingsScreen(nav: Nav) {
             }
         }
         item {
-            Text("둥지 ${BuildConfig.VERSION_NAME} · 우리 가족 가계부", style = MaterialTheme.typography.bodySmall, color = P.c.inkFaint,
+            Text("도너디 ${BuildConfig.VERSION_NAME} · 우리가족 가계부", style = MaterialTheme.typography.bodySmall, color = P.c.inkFaint,
                 modifier = Modifier.padding(16.dp))
         }
         message?.let { m -> item { Text(m, color = P.c.pine, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(16.dp)) } }
@@ -220,7 +220,7 @@ fun SettingsScreen(nav: Nav) {
         "myName" -> s.member(id.myMemberId)?.let { me ->
             NameDialog("내 이름", SELF_NAMES, me.name, { dialog = null }) { n -> Hub.ledger.saveMember(me.copy(name = n.trim())); dialog = null }
         }
-        "name" -> NameDialog("가계부 이름", listOf("우리집", "둥지네"), s.household.name, { dialog = null }) { n ->
+        "name" -> NameDialog("가계부 이름", listOf("우리집", "햇살네"), s.household.name, { dialog = null }) { n ->
             Hub.ledger.saveHousehold(s.household.copy(name = n.trim())); dialog = null
         }
         "startDay" -> {
@@ -267,7 +267,7 @@ fun SettingsScreen(nav: Nav) {
             } },
             confirmButton = { TextButton({
                 dialog = null
-                exportTo.launch("둥지-${YearMonth.now(Fmt.zone)}.xlsx")
+                exportTo.launch("도너디-${YearMonth.now(Fmt.zone)}.xlsx")
             }) { Text("저장 위치 고르기") } },
             dismissButton = { TextButton({ dialog = null }) { Text("취소") } })
         "backupPw", "restorePw" -> {
@@ -338,7 +338,7 @@ fun SettingsScreen(nav: Nav) {
 @Composable
 private fun PwField(label: String, value: String, onChange: (String) -> Unit) {
     OutlinedTextField(value, onChange, label = { Text(label) }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), shape = leaf(16.dp))
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), shape = rounded(16.dp))
 }
 
 /** 설정 줄의 한 달 시작일 설명: 가족 공통 날짜와, 이 폰만 다르게 보면 그 날짜(D-33). */

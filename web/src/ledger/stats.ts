@@ -276,3 +276,30 @@ export function budgetSplit(budget: number, spent: number, reserved: number, day
   const left = budget - spent, free = left - reserved;
   return { left, free, perDay: free > 0 ? Math.floor(free / Math.max(1, daysLeft)) : 0 };
 }
+
+/** 예산 막대에서 쓴 몫과 그 뒤에 이을 나갈 고정지출 몫(0~1). 더해서 1을 넘지 않습니다(폰의 BudgetSplit.shares). */
+export function budgetShares(budget: number, spent: number, reserved: number): { out: number; planned: number } {
+  if (budget <= 0) return { out: 0, planned: 0 };
+  const out = Math.min(1, Math.max(0, spent / budget));
+  return { out, planned: Math.min(1 - out, Math.max(0, reserved / budget)) };
+}
+
+/** 달력에서 가장 진한 칸이 되는 금액: 월세 한 번에 나머지 날이 다 옅어지지 않게 위쪽(80%) 날을 씁니다(폰의 Stats.heatRef). */
+export function heatRef(spent: number[]): number {
+  const v = spent.filter((x) => x > 0).sort((a, b) => a - b);
+  return v.length ? v[Math.min(v.length - 1, Math.floor((v.length * 8) / 10))] : 1;
+}
+
+/** 그날 쓴 만큼 진한 정도(살구색 알파, 폰의 Stats.heat). */
+export const heat = (spent: number, ref: number) => (spent <= 0 ? 0 : Math.min(1, spent / Math.max(1, ref)) * 0.42 + 0.06);
+
+/** 왼쪽 판의 식구 칸. 다 더하면 늘 쓴 돈 합계가 됩니다(폰의 homePeople, PC는 자리가 넉넉해 묶지 않음). */
+export function homePeople(s: LedgerState, sums: [string | null, number][]): { id: string; name: string; color: number | null; spent: number }[] {
+  const m = new Map(sums), here = s.activeMembers, ids = new Set<string | null>(here.map((x) => x.id));
+  const out: { id: string; name: string; color: number | null; spent: number }[] = here.map((x) => ({ id: x.id, name: x.name, color: x.color, spent: m.get(x.id) ?? 0 }));
+  for (const [id, v] of sums) if (id !== null && id !== FAMILY && !ids.has(id) && v !== 0) out.push({ id, name: s.member(id)?.name ?? "가족", color: s.member(id)?.color ?? null, spent: v });
+  const fam = m.get(FAMILY) ?? 0, none = m.get(null) ?? 0;
+  if (fam !== 0) out.push({ id: FAMILY, name: "가족 카드", color: null, spent: fam });
+  if (none !== 0) out.push({ id: "none", name: "공동", color: null, spent: none });
+  return out;
+}

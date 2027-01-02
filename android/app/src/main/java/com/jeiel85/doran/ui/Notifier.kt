@@ -65,7 +65,7 @@ object Notifier {
     private fun builder(context: Context, channel: String, title: String, text: String) =
         NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_stat_doran)
-            .setColor(0xFF0E6664.toInt())
+            .setColor(0xFF2E7A62.toInt())
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
@@ -78,7 +78,7 @@ object Notifier {
 
     /**
      * 알림창에 늘 떠 있는 한 줄(비주얼 가계부 상단바 위젯): "오늘 15,000원 · 남은 예산 380,000원" + '쓰기'.
-     * 잠금 화면에는 금액을 가린 "둥지"만 보입니다. 같은 id를 고쳐 쓰고 울리지 않습니다.
+     * 잠금 화면에는 금액을 가린 "도너디"만 보입니다. 같은 id를 고쳐 쓰고 울리지 않습니다.
      */
     @Suppress("MissingPermission")
     fun status(context: Context, title: String, text: String) {
@@ -87,12 +87,12 @@ object Notifier {
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra(EXTRA_NEW, true),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(context, STATUS)
-            .setSmallIcon(R.drawable.ic_stat_doran).setColor(0xFF0E6664.toInt())
+            .setSmallIcon(R.drawable.ic_stat_doran).setColor(0xFF2E7A62.toInt())
             .setContentTitle(title).setContentText(text)
             .setOngoing(true).setOnlyAlertOnce(true).setSilent(true).setShowWhen(false)
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setPublicVersion(NotificationCompat.Builder(context, STATUS).setSmallIcon(R.drawable.ic_stat_doran).setContentTitle("둥지").build())
+            .setPublicVersion(NotificationCompat.Builder(context, STATUS).setSmallIcon(R.drawable.ic_stat_doran).setContentTitle("도너디").build())
             .setContentIntent(open(context, req = STATUS_ID + 1))
             .addAction(0, "쓰기", write)
         NotificationManagerCompat.from(context).notify(STATUS_ID, n.build())
@@ -135,19 +135,19 @@ object Notifier {
     fun system(context: Context, id: Int, title: String, text: String) =
         post(context, id, builder(context, SYSTEM, title, text).setContentIntent(open(context)))
 
-    /** Play 빌드: Play 스토어에 새 버전이 나왔어요 → 누르면 스토어의 둥지 페이지. */
+    /** Play 빌드: Play 스토어에 새 버전이 나왔어요 → 누르면 스토어의 도너디 페이지. */
     fun storeUpdate(context: Context, version: String, store: Intent) {
         val pi = PendingIntent.getActivity(context, 4003, store.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        post(context, 4003, builder(context, UPDATE, "둥지 ${com.jeiel85.doran.logic.Josa.iGa(version)} 나왔어요", "눌러서 Play 스토어에서 업데이트해요").setContentIntent(pi))
+        post(context, 4003, builder(context, UPDATE, "도너디 ${com.jeiel85.doran.logic.Josa.iGa(version)} 나왔어요", "눌러서 Play 스토어에서 업데이트해요").setContentIntent(pi))
     }
 
     fun updateReady(context: Context, version: String, confirm: Intent) {
         val pi = PendingIntent.getActivity(context, 4001, confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        post(context, 4001, builder(context, UPDATE, "둥지 $version 설치 준비 완료", "눌러서 업데이트를 마쳐 주세요").setContentIntent(pi))
+        post(context, 4001, builder(context, UPDATE, "도너디 $version 설치 준비 완료", "눌러서 업데이트를 마쳐 주세요").setContentIntent(pi))
     }
 
     fun updated(context: Context, version: String) =
-        post(context, 4002, builder(context, UPDATE, "둥지 ${com.jeiel85.doran.logic.Josa.ro(version)} 업데이트했어요", "새 버전을 써 보세요").setContentIntent(open(context)))
+        post(context, 4002, builder(context, UPDATE, "도너디 ${com.jeiel85.doran.logic.Josa.ro(version)} 업데이트했어요", "새 버전을 써 보세요").setContentIntent(open(context)))
 }

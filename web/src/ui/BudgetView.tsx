@@ -17,7 +17,7 @@ export function BudgetView({ ctx, list }: { ctx: Ctx; list: Entry[] }) {
   const split = budgetSplit(total?.budget ?? 0, total?.spent ?? 0, fixed.reduce((n, [r]) => n + r.amount, 0), left);
 
   if (!total && lines.length === 0) {
-    return <section class="card"><h3>예산</h3><p class="muted">아직 정한 예산이 없어요. 예산은 폰의 둥지 → 예산에서 정하면 여기에도 보여요.</p></section>;
+    return <section class="card"><h3>예산</h3><p class="muted">아직 정한 예산이 없어요. 예산은 폰의 도너디 → 예산에서 정하면 여기에도 보여요.</p></section>;
   }
   return (
     <section class="budget">

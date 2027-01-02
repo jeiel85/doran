@@ -1,8 +1,0 @@
-Use your image generation tool. Make ONE square image (1024x1024) and save the PNG in the current folder as gold.png.
-A sheet of NINE isolated objects for compositing in a high-budget CG animated film, in a perfectly regular grid of 3 columns x 3 rows, one object per cell, each centred and about 74% of its cell, generous empty space between cells, nothing touching.
-Row 1: three bird eggs standing upright, slightly tilted: (1) plain matte pale celadon blue egg with fine natural speckles; (2) the same egg but warm, half turned to soft gold, glowing gently from inside; (3) the same egg fully rich satin gold, glowing warmly from inside.
-Row 2: three round golden fruits hanging down from a short thin twig stem at the TOP centre of the cell, each with one small green leaf at the stem: (1) small, (2) medium, (3) large and ripe. Skin like a tiny persimmon made of warm amber gold, with soft inner light.
-Row 3: (1) one single loose soft white down feather, curved; (2) one acorn with cap; (3) three acorns together.
-Style: premium feature-animation CG, physically based materials, subtle subsurface light, crisp micro detail, key light from the upper left, faint cool rim light from behind.
-Background: one perfectly flat uniform pure magenta #FF00FF everywhere, no gradient, no cast shadow, no magenta reflections on the objects.
-No text, no letters, no numbers, no lines, no borders.

@@ -1,4 +1,0 @@
-Use your image generation tool. Make ONE square image (1024x1024, highest quality) and save the PNG in the current folder as wood-slice.png.
-A single perfectly round cross-section slice of a tree trunk seen exactly from above, like a clean clock face: circle centred in the image, diameter 94% of the image width. Thin dark textured bark around the edge (about 4% of the radius) with a little moss on two spots. Inside: very pale, almost white creamy wood with many fine, crisp, concentric growth rings of varying spacing in soft warm grey-brown, tiny natural wobble, a small pith exactly at the centre, no large cracks, no knots, even flat soft lighting, no shading gradient across the face. Premium feature-animation CG look, highly detailed.
-Background: one perfectly flat uniform pure magenta #FF00FF, no shadow.
-No text, no letters, no numbers, no borders.

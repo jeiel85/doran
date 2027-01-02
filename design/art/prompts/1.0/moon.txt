@@ -1,5 +1,0 @@
-Use your image generation tool. Make ONE square image (1024x1024, highest quality) and save the PNG in the current folder as moon.png.
-The full moon seen straight on as one perfect circle, perfectly centred, diameter exactly 92% of the image width, evenly and flatly lit from the front (no phase, no terminator, no dark side, no vignette).
-Surface: realistic lunar geography (large soft grey maria, bright highlands, a few bright ray craters such as Tycho near the lower part), but painted with the warmth and softness of a high-budget animated film: warm ivory highlands, gentle warm grey maria, fine crater texture, low contrast, quiet and elegant.
-Background: perfectly flat pure black #000000, no stars, no glow, no halo.
-No text, no letters, no marks.

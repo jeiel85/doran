@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="sky">#FF8FC6C4</color>
-    <color name="widget_top">#FF8FC6C4</color>
-    <color name="widget_mid">#FFBCDCD3</color>
-    <color name="widget_glow">#FFFBDCC2</color>
-    <color name="widget_ink">#FF0D3033</color>
-    <color name="widget_soft">#FF1D4A4D</color>
+    <color name="oat">#FFF6F2EA</color>
+    <color name="night">#FF121414</color>
+    <!-- 위젯: 홈의 초록 판과 같은 색(Theme.kt의 hero) -->
+    <color name="widget_top">#FF2F7D64</color>
+    <color name="widget_bottom">#FF1C5545</color>
+    <color name="widget_ink">#FFFFFFFF</color>
+    <color name="widget_soft">#E6FFFFFF</color>
+    <color name="widget_butter">#FFFFD36B</color>
 </resources>

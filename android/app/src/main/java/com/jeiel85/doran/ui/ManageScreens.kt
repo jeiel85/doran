@@ -308,7 +308,7 @@ fun RecurringEditScreen(rid: String?, nav: Nav, fromTxn: String? = null) {
             Spacer(Modifier.height(8.dp))
             ChipRow {
                 Chip("공동", memberId == null, { memberId = null })
-                s.activeMembers.filter { !it.isSender }.forEach { m -> Chip(m.name, memberId == m.id, { memberId = m.id }, color = memberColor(m.color)) }
+                s.activeMembers.filter { !it.isSender }.forEach { m -> Chip(m.name, memberId == m.id, { memberId = m.id }, color = memberInk(m.color)) }
             }
             if (o != null) {
                 Spacer(Modifier.height(10.dp))
@@ -338,20 +338,17 @@ fun GoalsScreen(nav: Nav) {
             Spacer(Modifier.height(12.dp))
             SoftCard(onClick = { nav.go(Route.GoalEdit(g.id)) }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box {
-                        com.jeiel85.doran.ui.scene.GoalEgg(saved.toFloat() / g.target.coerceAtLeast(1), 64.dp)
-                        Box(Modifier.align(Alignment.BottomEnd)) { CatTile(g.icon, 28.dp, P.c.surface2) }
-                    }
+                    CatTile(g.icon, 48.dp, P.c.pineSoft)
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text(g.name + if (g.done) " · 달성" else "", style = MaterialTheme.typography.titleMedium, color = P.c.ink)
                         Text(listOfNotNull("${Fmt.won(saved)} / ${Fmt.won(g.target)}", g.deadline?.let { "~${Fmt.date(it)}" }).joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall.merge(Money), color = P.c.inkSoft)
                     }
-                    Text("${(saved * 100 / g.target.coerceAtLeast(1))}%", style = MaterialTheme.typography.titleLarge.merge(Money), color = P.c.income)
+                    Text("${(saved * 100 / g.target.coerceAtLeast(1))}%", style = MaterialTheme.typography.titleLarge.merge(Money), color = P.c.pine)
                 }
                 Spacer(Modifier.height(12.dp))
-                Progress(saved.toFloat() / g.target.coerceAtLeast(1), P.c.butter)
+                Progress(saved.toFloat() / g.target.coerceAtLeast(1), P.c.pine)
             }
         }
     }
@@ -386,8 +383,8 @@ fun GoalEditScreen(gid: String?, nav: Nav) {
             Spacer(Modifier.height(8.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("savings", "travel", "car", "housing", "education", "childcare", "gift", "invest", "pets", "leisure").forEach { n ->
-                    Column(Modifier.clip(leaf(14.dp)).background(if (icon == n) P.c.pineSoft else P.c.surface)
-                        .border(if (icon == n) 2.dp else 1.dp, if (icon == n) P.c.pine else P.c.line, leaf(14.dp))
+                    Column(Modifier.clip(rounded(14.dp)).background(if (icon == n) P.c.pineSoft else P.c.surface)
+                        .border(if (icon == n) 2.dp else 1.dp, if (icon == n) P.c.pine else P.c.line, rounded(14.dp))
                         .clickable { icon = n }.padding(8.dp)) { ArtImage(n, 36.dp) }
                 }
             }
@@ -561,8 +558,8 @@ fun AccountEditScreen(aid: String?, nav: Nav) {
                 AmountField("이 카드 월 예산 (비우면 없음)", cardBudget) { cardBudget = it }
                 Spacer(Modifier.height(10.dp))
                 AmountField("실적 목표 (이용 기간 기준, 비우면 없음)", perfGoal) { perfGoal = it }
-                // 카드사마다 실적에서 빼는 항목(공과금·상품권·할부 등)이 달라 둥지의 값은 어림입니다(#93).
-                Text("카드사가 실적에서 빼는 항목(공과금·상품권 등)은 둥지가 모르므로 어림이에요. 정확한 실적은 카드사 앱에서 봐요.",
+                // 카드사마다 실적에서 빼는 항목(공과금·상품권·할부 등)이 달라 도너디의 값은 어림입니다(#93).
+                Text("카드사가 실적에서 빼는 항목(공과금·상품권 등)은 도너디가 모르므로 어림이에요. 정확한 실적은 카드사 앱에서 봐요.",
                     style = MaterialTheme.typography.bodySmall, color = P.c.inkSoft, modifier = Modifier.padding(start = 8.dp, top = 4.dp))
             }
             Spacer(Modifier.height(10.dp))
@@ -606,7 +603,7 @@ fun AccountEditScreen(aid: String?, nav: Nav) {
             Spacer(Modifier.height(8.dp))
             ChipRow {
                 Chip("공동", ownerId == null, { ownerId = null })
-                s.activeMembers.forEach { m -> Chip(m.name, ownerId == m.id, { ownerId = m.id }, color = memberColor(m.color)) }
+                s.activeMembers.forEach { m -> Chip(m.name, ownerId == m.id, { ownerId = m.id }, color = memberInk(m.color)) }
             }
             Spacer(Modifier.height(10.dp))
             if (type == AccountType.CARD || type == AccountType.CHECK) {
@@ -757,7 +754,7 @@ fun CategoriesScreen(nav: Nav) {
                     Spacer(Modifier.height(10.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Art.names.forEach { n ->
-                            Column(Modifier.clip(leaf(10.dp)).background(if (icon == n) P.c.pineSoft else P.c.surface).clickable { icon = n }.padding(4.dp)) {
+                            Column(Modifier.clip(rounded(10.dp)).background(if (icon == n) P.c.pineSoft else P.c.surface).clickable { icon = n }.padding(4.dp)) {
                                 ArtImage(n, 30.dp)
                             }
                         }

@@ -1,6 +1,6 @@
 package com.jeiel85.doran.ui
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,11 +29,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jeiel85.doran.core.Fmt
@@ -42,9 +41,6 @@ import com.jeiel85.doran.data.LedgerState
 import com.jeiel85.doran.logic.Period
 import com.jeiel85.doran.logic.Review
 import com.jeiel85.doran.logic.Stats
-import com.jeiel85.doran.ui.scene.DayBloom
-import com.jeiel85.doran.ui.scene.MonthBud
-import com.jeiel85.doran.ui.scene.SceneGeo
 import java.time.LocalDate
 
 /** 연간 리포트: 월별 지출·수입 막대, 한 해 합계·월평균·가장 많이 쓴 달, 카테고리·가게·사람별. */
@@ -80,7 +76,7 @@ fun YearReportScreen(year0: Int, nav: Nav) {
         item {
             Spacer(Modifier.height(16.dp))
             SectionTitle("월별")
-            SoftCard { MonthFlowers(r.months) }
+            SoftCard { MonthBars(r.months) }
         }
         if (r.byCategory.isNotEmpty()) item {
             Spacer(Modifier.height(16.dp))
@@ -131,34 +127,28 @@ fun YearReportScreen(year0: Int, nav: Nav) {
     }
 }
 
-/** 열두 달이 저마다 그 달의 꽃으로 핍니다. 줄기 높이와 꽃 크기가 쓴 돈이고, 금액은 바로 아래에 적습니다. 쓴 것이 없는 달은 봉오리입니다. */
+/** 12달 지출 막대. 금액을 달마다 적을 수 있게 여섯 달씩 두 줄로 놓고, 아직 안 온 달은 비워 둡니다. */
 @Composable
-private fun MonthFlowers(months: List<Review.Month>) {
+private fun MonthBars(months: List<Review.Month>) {
     val max = months.maxOf { it.expense }.coerceAtLeast(1)
-    val bark = P.c.bark
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    val now = months.lastOrNull { !it.future }
+    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
         months.chunked(6).forEach { row ->
-            val high = if (row.any { it.expense > 0 }) 104.dp else 46.dp
-            Row(Modifier.fillMaxWidth()) {
+            val high = if (row.any { it.expense > 0 }) 96.dp else 4.dp
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 row.forEach { m ->
                     val n = m.period.label.monthValue
                     Column(Modifier.weight(1f).semantics(mergeDescendants = true) {
                         contentDescription = "${n}월 " + if (m.future) "아직 안 옴" else "지출 ${Fmt.won(m.expense)}, 수입 ${Fmt.won(m.income)}"
                     }, horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.fillMaxWidth().height(high), contentAlignment = Alignment.BottomCenter) {
-                            if (m.expense > 0) {
-                                Canvas(Modifier.width(14.dp).height(SceneGeo.stem(m.expense, max).dp)) {
-                                    val lean = size.width * if (n % 2 == 0) 0.3f else -0.3f
-                                    drawPath(Path().apply {
-                                        moveTo(size.width / 2, size.height)
-                                        quadraticTo(size.width / 2 + lean, size.height / 2, size.width / 2, 0f)
-                                    }, bark, style = Stroke(2.4.dp.toPx(), cap = StrokeCap.Round))
-                                }
-                                DayBloom(n, m.expense, max * 7 / 10, n, 48.dp, Modifier.padding(bottom = SceneGeo.lift(m.expense, max).dp))
-                            } else MonthBud(n, 30.dp)
+                            if (m.expense > 0) Box(Modifier.width(28.dp).height((high * (m.expense.toFloat() / max)).coerceAtLeast(6.dp)).clip(rounded(9.dp))
+                                .background(if (m === now) P.c.pine else P.c.pine.copy(alpha = 0.32f)))
+                            else Box(Modifier.width(28.dp).height(3.dp).clip(rounded(2.dp)).background(P.c.line))
                         }
+                        Spacer(Modifier.height(6.dp))
                         Text("${n}월", style = MaterialTheme.typography.labelMedium, color = if (m.future) P.c.inkFaint else P.c.inkSoft)
-                        Text(if (m.expense > 0) Fmt.cell(m.expense) else "", style = MaterialTheme.typography.labelMedium.merge(Money), color = P.c.ink, maxLines = 1)
+                        FitText(if (m.expense > 0) Fmt.cell(m.expense) else "", MaterialTheme.typography.labelMedium.merge(Money), P.c.ink, minSize = 9.sp, textAlign = TextAlign.Center)
                     }
                 }
             }
@@ -191,7 +181,7 @@ fun ClosingCard(s: LedgerState, p: Period, today: LocalDate, me: String?, sender
         Spacer(Modifier.height(8.dp))
         steps.forEachIndexed { i, (title, sub, go) ->
             val done = remember(tick) { Hub.local.checked(key(i)) }
-            Row(Modifier.fillMaxWidth().clip(leaf(12.dp)).clickable(onClick = go).padding(vertical = 8.dp),
+            Row(Modifier.fillMaxWidth().clip(rounded(12.dp)).clickable(onClick = go).padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { Hub.local.setChecked(key(i), !done); tick++ }) {
                     Icon(if (done) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,

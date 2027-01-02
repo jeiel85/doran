@@ -27,7 +27,7 @@ export function SettingsView({ ctx, secrets, mine, setMine, onDisconnect }: {
     const first = periods[0].label;
     const tail = months > 1 ? `~${ctx.ym.y}-${String(ctx.ym.m).padStart(2, "0")}` : "";
     a.href = url;
-    a.download = `둥지-${first.y}-${String(first.m).padStart(2, "0")}${tail}.xlsx`;
+    a.download = `도너디-${first.y}-${String(first.m).padStart(2, "0")}${tail}.xlsx`;
     document.body.appendChild(a);
     a.click();
     a.remove();

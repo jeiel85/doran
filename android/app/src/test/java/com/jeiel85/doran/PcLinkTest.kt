@@ -6,7 +6,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** 가족 → 'PC에서 보기'(D-43): 같은 초대를 둥지 PC 주소로 보냅니다. */
+/** 가족 → 'PC에서 보기'(D-43): 같은 초대를 도너디 PC 주소로 보냅니다. */
 class PcLinkTest {
     private val secret = ByteArray(32) { 7 }
     private val code = Pairing.link(secret, "member", "남편")

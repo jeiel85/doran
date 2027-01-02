@@ -53,7 +53,7 @@ fun UndoBar(modifier: Modifier = Modifier) {
     val p = Undo.pending ?: return
     LaunchedEffect(p) { delay(Undo.SHOW_MS); Undo.expire(p) }
     Row(
-        modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(leaf(16.dp)).background(Color(0xF20A3639))
+        modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(rounded(16.dp)).background(Color(0xF0222A26))
             .semantics { liveRegion = LiveRegionMode.Polite }
             .padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
